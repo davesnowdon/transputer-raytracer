@@ -1,0 +1,229 @@
+* Ministry Of Silly Walks *
+* G Churchouse 1990       *
+* MOSW image should be loaded *
+* head *
+sp,st:          red=0.99,       green=0.99,     blue=0.99,
+                shine=0.59,     gloss=0.99,     radius=10.0,
+                firstx=-100.0,  firsty=30.0,    firstz=2000.0,
+                mapping=1!
+te:             identity=1,     method=1,       image=-5,
+                cx=-100.0,      cy=30.0,        cz=2000.0,
+                rx=0.0,         ry=90.0,       rz=0.0,
+                size=1.0,       scale=1.0!
+* hat *
+sp,s:           red=0.0,        green=0.0,      blue=0.0,
+                shine=0.09,     gloss=0.99,     radius=7.0,
+                firstx=-100.0,  firsty=40.0,    firstz=2000.0,
+                mapping=0!
+* rim *
+rg,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.09,     Gloss=0.99,
+                firstX=-100.0,  firstY=40.0,    firstZ=2000.0,
+                secondX=-50.0,  secondY=40.0,   secondZ=2000.0,
+                thirdX=-100.0,  thirdY=30.0,    thirdZ=2050.0,
+                Inner=4.0,      outer=10.0,
+                mapping=0!
+* nose *
+sp,s:           red=0.99,       green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=3.0,
+                firstx=-90.0,   firsty=30.0,    firstz=2000.0,
+                mapping=0!
+* left eye *
+sp,s:          red=0.0,        green=0.0,      blue=0.99,
+                shine=0.99,     gloss=0.99,     radius=3.0,
+                firstx=-96.0,   firsty=36.0,    firstz=1993.0,
+                mapping=2!
+te:             identity=2,     method=1,       image=-5,
+                cx=-96.0,       cy=36.0,        cz=1993.0,
+                rx=-90.0,        ry=0.0,         rz=0.0,
+                size=1.0,       scale=1.0!
+* right eye *
+sp,s:          red=0.0,        green=0.0,      blue=0.99,
+                shine=0.99,     gloss=0.99,     radius=2.0,
+                firstx=-96.0,   firsty=36.0,    firstz=2007.0,
+                mapping=3!
+te:             identity=3,     method=1,       image=-5,
+                cx=-96.0,       cy=36.0,        cz=2007.0,
+                rx=-90.0,        ry=0.0,         rz=0.0,
+                size=1.0,       scale=1.0!
+* neck *
+cy,s:           Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstX=-100.0,  firstY=17.0,    firstZ=2000.0,
+                secondX=-100.0, secondY=25.0,   secondZ=2000.0,
+                radius=4.0,     mapping=0!
+* body *
+cy,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.59,     Gloss=0.99,
+                firstX=-100.0,  firstY=17.0,    firstZ=2000.0,
+                secondX=-100.0, secondY=-40.0,  secondZ=2000.0,
+                radius=10.0,    mapping=0!
+* left leg *
+* thigh *
+cy,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.59,     Gloss=0.99,
+                firstX=-100.0,  firstY=-30.0,   firstZ=1995.0,
+                secondX=-70.0,  secondY=-20.0,  secondZ=1995.0,
+                radius=5.0,     mapping=0!
+* knee *
+sp,s:           red=0.0,        green=0.0,      blue=0.0,
+                shine=0.59,     gloss=0.99,     radius=5.0,
+                firstx=-70.0,   firsty=-20.0,   firstz=1995.0,
+                mapping=0!
+* shin *
+cy,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.59,     Gloss=0.99,
+                firstX=-70.0,   firstY=-20.0,   firstZ=1995.0,
+                secondX=-40.0,  secondY=-30.0,  secondZ=1995.0,
+                radius=5.0,     mapping=0!
+co,s:           red=0.0,       green=0.0,      blue=0.0,
+                 shine=0.59,     gloss=0.99,
+                 firstx=-70.0,    firsty=-20.0,   firstz=1995.0,        
+                 secondx=-40.0,   secondy=-30.0,  secondz=1995.0,       
+                 radius=15.0,     mapping=0!
+* right leg on ground *
+* thigh *
+cy,s:           Red=0.0,        Green=0.0,     Blue=0.0,
+                Shine=0.59,     Gloss=0.99,
+                firstX=-100.0,  firstY=-30.0,  firstZ=2005.0,
+                secondX=-90.0,  secondY=-60.0, secondZ=2005.0,
+                radius=5.0,     mapping=0!
+* knee *
+sp,s:           red=0.0,        green=0.0,      blue=0.0,
+                shine=0.59,     gloss=0.99,     radius=5.0,
+                firstx=-90.0,   firsty=-60.0,   firstz=2005.0,
+                mapping=0!
+* shin *
+cy,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.59,     Gloss=0.99,
+                firstX=-90.0,   firstY=-60.0,   firstZ=2005.0,
+                secondX=-100.0, secondY=-90.0,  secondZ=2005.0,
+                radius=5.0,     mapping=0!
+co,s:           red=0.0,       green=0.0,      blue=0.0,
+                shine=0.59,     gloss=0.99,
+                firstx=-90.0,    firsty=-60.0,   firstz=2005.0,     
+                secondx=-100.0,   secondy=-90.0,  secondz=2005.0,    
+                radius=15.0,     mapping=0!
+* foot on ground *
+bx,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.9,
+                cX=-90.0,       cY=-95.0,       cZ=2005.0,
+                width=30.0,     height=10.0,    depth=10.0,
+                rot_x=0.0,      rot_y=0.0,      rot_z=0.0,
+                mapping=0!
+* foot in air *
+bx,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.9,
+                cX=-35.0,       cY=-30.0,       cZ=1995.0,
+                width=30.0,     height=10.0,    depth=10.0,
+                rot_x=0.0,      rot_y=0.0,      rot_z=60.0,
+                mapping=0!
+* gate handle *
+rg,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.99,     Gloss=0.99,
+                firstX=50.0,    firstY=-35.0,   firstZ=1998.0,
+                secondX=60.0,   secondY=-35.0,  secondZ=1998.0,
+                thirdX=50.0,    thirdY=-45.0,   thirdZ=1998.0,
+                Inner=5.0,      outer=7.0,
+                mapping=0!
+sp,s:           red=0.0,        green=0.0,      blue=0.00,
+                shine=0.99,     gloss=0.99,     radius=3.0,
+                firstx=50.0,    firsty=-30.0,   firstz=1998.0,
+                mapping=0!
+* right arm only, shoulder *
+sp,s:           red=0.2,        green=0.2,      blue=0.2,
+                shine=0.59,     gloss=0.99,     radius=4.0,
+                firstx=-100.0,  firsty=4.0,     firstz=1987.0,
+                mapping=0!
+* hand *
+sp,s:           red=0.99,       green=0.99,     blue=0.99,
+                shine=0.59,     gloss=0.99,     radius=4.0,
+                firstx=-100.0,  firsty=-20.0,   firstz=1987.0,
+                mapping=0!
+* tibia etc *
+cy,s:           Red=0.2,        Green=0.2,      Blue=0.2,
+                Shine=0.59,     Gloss=0.99,
+                firstX=-100.0,  firstY=4.0,     firstZ=1987.0,
+                secondX=-100.0, secondY=-20.0,  secondZ=1987.0,
+                radius=4.0,     mapping=0!
+* floor *
+pl,01t,y:      Red=0.0,        Green=0.99,     Blue=0.0,
+                Shine=0.99,     Gloss=0.99,
+                X=-120.0,       Y=-100.0,       Z=1950.0,
+                sizeX=240.0,    sizeY=0.0,      sizeZ=100.0,
+                mapping=4!
+te:             identity=4,     method=9,       image=-1,
+                cx=0.0,         cy=100.0,       cz=1950.0,
+                rx=90.0,        ry=0.0,         rz=0.0,
+                size=1.0,       scale=2000.0!
+* wall *
+pl,01t,z:       Red=0.99,       Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.9,
+                X=-120.0,       Y=-100.0,       Z=2050.0,
+                sizeX=120.0,    sizeY=100.0,    sizeZ=0.0,
+                mapping=5!
+te:             identity=5,     method=3,       image=-6,
+                cx=-60.0,       cy=-50.0,       cz=2170.0,
+                rx=0.0,         ry=0.0,         rz=0.0,
+                size=1000000.0, scale=1.0!
+pl,01t,z:       Red=0.99,       Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.9,
+                X=60.0,         Y=-100.0,       Z=2050.0,
+                sizeX=60.0,     sizeY=100.0,    sizeZ=0.0,
+                mapping=6!
+te:             identity=6,     method=3,       image=-6,
+                cx=90.0,        cy=-50.0,       cz=2170.0,
+                rx=0.0,         ry=0.0,         rz=0.0,
+                size=1000000.0, scale=1.0!
+bx,s:           red=0.99,       green=0.99,     blue=0.99,
+                shine=0.49,     gloss=0.99,
+                firstx=-60.0,   firsty=0.0,     firstz=2050.0,
+                width=120.0,    height=10.0,    depth=10.0,
+                rotx=0.0,       rot_y=00.0,     rotz=0.0,
+                mapping=0!
+bx,s:           red=0.99,       green=0.99,     blue=0.99, 
+                shine=0.49,     gloss=0.99, 
+                firstx=90.0,    firsty=0.0,     firstz=2050.0, 
+                width=60.0,     height=10.0,    depth=10.0, 
+                rotx=0.0,       rot_y=00.0,     rotz=0.0, 
+                mapping=0!
+* gate *
+pl,01t,z:       Red=0.99,       Green=0.99,     Blue=0.0,
+                Shine=0.0,      Gloss=0.9,
+                X=0.0,          Y=-100.0,       Z=2050.0,
+                sizeX=60.0,     sizeY=100.0,    sizeZ=0.0,
+                mapping=7!
+te:             identity=7,     method=9,       image=-7,
+                cx=0.0,         cy=0.0,         cz=2170.0,
+                rx=0.0,         ry=0.0,         rz=0.0,
+                size=1.0,       scale=0.05!
+* thought bubbles *
+sp,fs:          red=0.10,       green=0.10,     blue=0.10,
+                shine=0.09,     gloss=0.90,     radius=5.0,
+                firstx=-70.0,   firsty=50.0,    firstz=1990.0,
+                mapping=0,      0.9,0.9,0.9,100.0,2.0!
+sp,fs:          red=0.10,       green=0.10,     blue=0.10,
+                shine=0.09,     gloss=0.90,     radius=7.0,
+                firstx=-50.0,   firsty=65.0,    firstz=1990.0,
+                mapping=0,      0.9,0.9,0.9,100.0,2.0!
+sp,fs:          red=0.10,       green=0.10,     blue=0.10,
+                shine=0.09,     gloss=0.90,     radius=11.0,
+                firstx=-20.0,   firsty=75.0,    firstz=1990.0,
+                mapping=0,      0.9,0.9,0.9,100.0,2.0!
+sp,fs:          red=0.10,       green=0.10,     blue=0.10,
+                shine=0.09,     gloss=0.99,     radius=15.0,
+                firstx=10.0,    firsty=65.0,    firstz=1990.0,
+                mapping=0,      0.9,0.9,0.9,100.0,2.0!
+* main bubble with 25 point antialiasing *
+sp,shHtf:       red=0.10,       green=0.10,     blue=0.10,
+                shine=0.09,     gloss=0.99,     radius=50.0,
+                firstx=70.0,    firsty=40.0,    firstz=2000.0,
+                mapping=8,      0.9,0.9,0.9,100.0,2.0!
+te:             identity=8,     method=1,       image=1,
+                cx=70.0,        cy=40.0,        cz=2000.0,
+                rx=0.0,         ry=90.0,        rz=0.0,
+                size=1.0,       scale=2.0!
+* lights etc *
+li:r=500.00,500.00,500.00,00.0,1000.0,-1000.0!
+rd,d,32,2:350.0,350.0,350.0,0.0,0.0,-150.0,0.5,0.0,0.0,0.0,0.5,0.0,10.0,0.0,0970.0!
+E!

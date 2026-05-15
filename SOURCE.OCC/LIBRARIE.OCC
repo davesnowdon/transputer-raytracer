@@ -1,0 +1,958 @@
+-- General library routines
+-- distance function added by D Snowdon 4/12/89
+
+#USE "snglmath.lib"
+#INCLUDE "mathvals.inc"
+
+-- Write a string to a channel
+PROC WriteString(CHAN OF BYTE monitor.data, VAL INT length, VAL [] BYTE mess)
+  SEQ
+    SEQ ch = 0 FOR length
+      monitor.data ! mess[ch]
+    monitor.data ! end.of.message.character
+:
+  
+-- Write a sequence of bytes without sending terminating
+-- end of message signal1
+PROC WriteBytes(CHAN OF BYTE monitor.data, VAL INT length, VAL [] BYTE mess)
+  SEQ
+    SEQ ch = 0 FOR length
+      monitor.data ! mess[ch]
+:
+  
+-- Writes a real to a channel (only int part at the moment)
+PROC WriteReal(CHAN OF BYTE monitor.data, VAL INT mess.len, VAL [] BYTE mess, VAL REAL32 number)
+  VAL zero IS 0.0(REAL32) :
+  [30] BYTE digitbuff :
+  INT index           :
+  INT value           :
+  BOOL stilldigits    :
+  BOOL negative       :
+  SEQ
+    IF
+      (number < zero)
+        negative := TRUE
+      (number >= zero)
+        negative := FALSE
+
+    value := INT TRUNC(ABS(number))
+    index := 29
+    stilldigits := ( value >= 0 )
+
+    WHILE stilldigits
+      SEQ
+        digitbuff[ index ] := ( BYTE( (value REM 10) + (INT('0')) ) )
+        value := value / 10
+        stilldigits := ( value > 0 ) AND ( index > 2 )
+        index := index - 1
+  
+    index := index+ 1
+    IF
+      negative
+        SEQ
+          index := index - 1
+          digitbuff[index] := BYTE '-'
+      NOT negative
+        SKIP
+    WriteBytes(monitor.data, mess.len, mess)
+    WriteBytes(monitor.data, 30-index, [digitbuff FROM index FOR 30 - index])
+    monitor.data ! end.of.message.character
+:
+
+-- Writes an integer to a channel
+PROC WriteInt(CHAN OF BYTE monitor.data, VAL INT mess.len, VAL [] BYTE mess, VAL INT number)
+  [30] BYTE digitbuff :
+  INT index           :
+  INT value           :
+  BOOL stilldigits    :
+  BOOL negative       :
+
+  SEQ
+    IF
+      (number < 0)
+        SEQ
+          negative := TRUE
+          value := - number
+      (number >= 0)
+        SEQ
+          negative := FALSE
+          value := number
+
+    index := 29
+    stilldigits := ( value >= 0 )
+
+    WHILE stilldigits
+      SEQ
+        digitbuff[ index ] := ( BYTE( (value REM 10) + (INT('0')) ) )
+        value := value / 10
+        stilldigits := ( value > 0 ) AND ( index > 2 )
+        index := index - 1
+  
+    index := index+ 1
+    IF
+      negative
+        SEQ
+          index := index - 1
+          digitbuff[index] := BYTE '-'
+      NOT negative
+        SKIP
+    WriteBytes(monitor.data, mess.len, mess)
+    WriteBytes(monitor.data, 30-index, [digitbuff FROM index FOR 30 - index])
+    monitor.data ! end.of.message.character
+:
+
+-- Find the distance between two points in 3-space
+REAL32 FUNCTION distance(VAL REAL32 x0, y0, z0, x1, y1, z1)
+  REAL32 dist :
+  VALOF
+    REAL32 dx, dy, dz :
+    SEQ
+      dx   := x0 - x1
+      dy   := y0 - y1
+      dz   := z0 - z1
+      dist := SQRT((dx * dx) + ((dy * dy) + (dz * dz)))
+    RESULT dist
+:
+
+-- maths pack
+-- fixed-point utilities (beta 1.0)
+
+PROC FracDiv (INT Result, VAL INT Divid, Divis)
+  --{{{  Signed fixed point divide
+  VAL LSignBit IS #80000000(INT) :
+  -- Assumes that overflow will not occur
+  VAL Sign IS (Divid >< Divis) /\ LSignBit :
+  INT TopHi, TopLo, ResHi, Remains, Bot :
+  SEQ
+    IF
+      Divid < 0
+        TopHi := -Divid
+      TRUE
+        TopHi := Divid
+    IF
+      Divis < 0
+        Bot := -Divis
+      TRUE
+        Bot := Divis
+    TopHi, TopLo := SHIFTRIGHT(TopHi, 0, 1)
+    ResHi, Remains := LONGDIV(TopHi, TopLo, Bot)
+    Remains := Remains << 1    -- To compare 2*Rem against Divis
+    IF
+      Remains < 0     -- Round up (case Divis close to MaxInt)
+        ResHi := ResHi + 1
+      Remains > Bot   -- Round up
+        ResHi := ResHi + 1
+      (Remains = Bot) AND ((ResHi /\ 1) = 1)  -- Round up to even
+        ResHi := ResHi + 1
+      TRUE
+        SKIP
+    IF
+      Sign = LSignBit
+        Result := -ResHi
+      TRUE
+        Result := ResHi
+  --}}}
+:
+
+PROC IncExp (REAL32 Result, VAL REAL32 X, VAL INT N)
+  -- Increments exponent by N
+  -- This is a fast but unsafe procedure, which relies on the calling
+  -- procedure to ensure correct results.
+  VAL RealExpSh IS 23(INT) :
+  VAL INT X.i RETYPES X :
+  INT Res RETYPES Result :
+  IF
+    N < 0
+      Res := X.i - ((-N) << RealExpSh)
+    TRUE
+      Res := X.i + (N << RealExpSh)
+:
+
+PROC FIX (INT Result, VAL REAL32 X.r)
+  -- Convert X to fixed point
+  -- Returns the signed fixed point fraction corresponding to X.
+  -- Assumes X is < 1. Rounds to nearest or even.
+  VAL BitsPerWord    IS        32(INT) :
+  VAL RealShift      IS         8(INT) :
+  VAL RealXcess      IS       127(INT) :
+  VAL LSignBit       IS #80000000(INT) :
+  VAL INT UFlowExp RETYPES (RealXcess - BitsPerWord) :
+  VAL INT X RETYPES X.r :
+  INT XExp, XFrac :
+  SEQ
+    XExp, XFrac := SHIFTLEFT(0, X/\(~LSignBit), RealShift + 1)
+    IF
+      XExp < UFlowExp  -- number too small
+        Result := 0
+      TRUE
+        INT RWork :
+        SEQ
+          XExp := RealXcess - XExp          -- Magnitude of true exponent
+          XFrac := (XFrac >> 1) \/ LSignBit -- Put back implicit bit
+          IF
+            XExp <= RealShift               -- Exact result will fit
+              RWork := XFrac >> XExp
+            TRUE                            -- Shift and round
+              INT LostBits :
+              SEQ
+                RWork, LostBits := SHIFTRIGHT(XFrac, 0, XExp)
+                IF
+                  LostBits >= 0      -- Round down
+                    SKIP
+                  LostBits <> LSignBit  -- Round up
+                    RWork := RWork + 1
+                  (RWork /\ 1) = 1  -- Round up to even
+                    RWork := RWork + 1
+                  TRUE
+                    SKIP
+          IF
+            X < 0
+              Result := -RWork
+            TRUE
+              Result := RWork
+:
+
+PROC ReFloat (REAL32 Result, VAL INT X)
+  -- Convert X back to floating point
+  -- Assumes X is in range -2**31 + 1 to 2**31 - 1
+  VAL RealShift      IS         8(INT) :
+  VAL RealExpSh      IS        23(INT) :
+  VAL RealXcess      IS       127(INT) :
+  VAL LSignBit       IS #80000000(INT) :
+  VAL REAL32 Zero RETYPES 0 :
+  INT RWork :
+  IF
+    X = 0
+      Result := Zero
+    TRUE
+      VAL BOOL Negative IS (X < 0) :
+      SEQ
+        IF
+          Negative
+            RWork := -X
+          TRUE
+            RWork := X
+        INT XExp, LostBits :
+        SEQ
+          XExp, RWork, LostBits := NORMALISE(RWork, 0)
+          RWork, LostBits := SHIFTRIGHT(RWork /\ (~LSignBit), 0, RealShift)
+          RWork := ((RealXcess - XExp) << RealExpSh) \/ RWork
+          IF
+            LostBits >= 0         -- Round down
+              SKIP
+            LostBits <> LSignBit  -- Round up
+              RWork := RWork + 1
+            (RWork /\ 1) = 1      -- Round up to even
+              RWork := RWork + 1
+            TRUE
+              SKIP
+          REAL32 RWork.r RETYPES RWork :
+          IF
+            Negative
+              Result := - RWork.r
+            TRUE
+              Result := RWork.r
+:
+
+-- random      ( random, seed )
+PROC random ( INT random, seed )
+  SEQ
+    IF
+      seed = 0
+        seed := #1357
+      TRUE
+        INT r :
+        SEQ
+          r := seed
+          --{{{  cycle shift reg 16 times
+          SEQ bit = 0 FOR 16
+            r := (r >> 1) \/
+                 ((((r /\ 1)             ><
+                   ((r /\ 4) >> 2))      ><
+                  (((r /\ #800) >> 11)   ><
+                   ((r /\ #8000) >> 15))) << 15)
+          --}}}
+          seed := r
+    random := seed
+:
+
+-- ****  vector library  ****
+-- proc normalize   ( [3] REAL32 vector, REAL32 oldHyp )
+PROC normalize ( [3] REAL32 vector, REAL32 oldHyp )
+  REAL32 t :
+  SEQ
+    t :=  (vector [0] * vector [0]) +
+         ((vector [1] * vector [1]) +
+          (vector [2] * vector [2]))
+    oldHyp := SQRT(t)
+    vector [0] := vector [0] / oldHyp
+    vector [1] := vector [1] / oldHyp
+    vector [2] := vector [2] / oldHyp
+:
+
+-- proc dotProduct ( REAL32 a.b, [3] REAL32 a, b )
+PROC dotProduct ( REAL32 a.b, [3] REAL32 a, b )
+  a.b := (a[0] * b[0]) + ((a[1] * b[1]) + (a[2] * b[2]))
+:
+
+-- io / vector initialize library
+[256] INT message :
+INT mess.p :
+
+-- proc wrch
+PROC wrch ( VAL INT ch )
+  IF
+    -- ch = -7, pump
+    ch = (-7)
+      SEQ
+        pixelsOut ! c.message; mess.p; [ message FROM 0 FOR mess.p ]
+        mess.p := 0
+
+    -- string overflow
+    mess.p = 256
+      SKIP
+
+    -- ok, add to string
+    TRUE
+      SEQ
+        message [ mess.p] := ch
+        mess.p := mess.p + 1
+:
+
+-- proc writes ( []s )
+PROC writes ( VAL [] BYTE s )
+  SEQ
+    SEQ i = 0 FOR SIZE s
+      wrch ( INT s [i])
+    wrch ( -7)
+:
+
+-- proc writen        ( VAL INT n )
+PROC writen ( VAL INT num)
+  [20] INT stack :
+  INT sp :
+
+  -- proc push
+  PROC push (VAL INT push)
+    SEQ
+      stack[sp] := push
+      sp := sp + 1
+      SKIP
+  :
+
+  -- proc pop
+  PROC pop (INT pop)
+    SEQ
+      sp := sp - 1
+      pop := stack[sp]
+      SKIP
+  :
+
+  -- decl
+  VAL nil IS #DEAD :
+  INT n :
+
+  SEQ
+    -- init
+    IF
+      num < 0
+        SEQ
+          n := -num
+          wrch ( INT '-')
+      TRUE
+        n := num
+    sp := 0
+    push (nil)
+
+    -- stack
+    WHILE n > 9
+      SEQ
+        push (n \ 10)
+        n := n / 10
+
+    -- pop off
+    WHILE n <> nil
+      SEQ
+        wrch ( n + (INT '0'))
+        pop (n)
+:
+
+-- proc writeReal     ( VAL INT X )  -- takes a retyped real
+PROC writeReal ( VAL INT X )
+  --Write real number X to channel OUT. Number has IP places of
+  --figures before point, DP places after; sign is either space or minus.
+  --Total field width is Ip+Dp+2. If value out of range then
+  --exponential form used. If Dp is zero then free format using
+  --minimum field width is used (exponential form if number out
+  --of sensible range), Ip should be zero if Dp is zero. If Ip is
+  --zero then the exponential form is used to give Dp places of
+  --accuracy (field width is Dp+6). In exponential form the
+  --fraction (.1 <= f < 1.) is followed be E, sign (+, -) and the
+  --two digit exponent.
+  --
+  --   implementation
+  -- REAL3200.TSR REAL32 basic operations and constants
+  -- IEEE Standard Floating Point Arithmetic.
+  -- Single length implementation for 32 bit host.
+  -- Martin Bond, Version 6, 16 April 85.
+
+  -- Standard operation routines
+
+  -- word length specific values
+  VAL RealShift      IS         8 :
+  VAL RealExpSh      IS        23 :
+  VAL BitsInFrac     IS        24 :
+  VAL RealExp        IS       255 :
+  VAL RealXcess      IS       127 :
+  VAL RealRBit       IS       128 :
+  VAL RealInf        IS #7F800000 :
+  VAL RealNaN        IS #7F800001 :
+  VAL SignBit        IS #80000000 :
+  VAL BitsPerWord    IS        32 :
+
+  -- general constants
+  -- square root constants
+  VAL R2C            IS #93000000 :
+  VAL R2K            IS #6CFFFFFF :      --word extension always -1
+  VAL R2R            IS #B504F334 :
+
+  -- Useful constants.
+  VAL RealMin        IS #00800000 :      --min normal number
+  VAL RealMax        IS #7F7FFFFF :      --max normal integer
+  VAL One            IS #3F800000 :      --unity
+
+  VAL Pi             IS #40490FDB :
+  VAL E              IS #402DF854 :
+
+  -- operation codes
+  VAL add IS 0 :
+  VAL sub IS 1 :
+  VAL mul IS 2 :
+  VAL div IS 3 :
+  VAL rem IS 4 :
+
+  -- READWR00.TSR read/write constants
+  -- write number constants
+  VAL RealBuf        IS     8 :             --buffer size
+
+  VAL Table10        IS    13 :             --exact power ten in word
+  VAL Bias10         IS     3 :             --extras for full pow ten range
+  VAL MaxDecN        IS     9 :             --maximum dec digits
+  VAL R2L            IS #4D10 :             --Log2(10) in low half word
+
+  VAL PowerTenFrac IS [#80000000,
+                   #A0000000,
+                   #C8000000,
+                   #FA000000,
+                   #9C400000,
+                   #C3500000,
+                   #F4240000,
+                   #98968000,
+                   #BEBC2000,
+                   #EE6B2800,
+                   #9502F900,
+                   #BA43B740,
+                   #E8D4A510,
+                   #9184E72A] :
+
+  VAL PowerTenExp  IS [0, 3, 6, 9, 13, 16, 19, 23, 26, 29, 33, 36, 39, 43] :
+
+  VAL BiasTenFrac  IS [#9184E72A,     --P13
+                  #CECB8F28,     --P27
+                  #EB194F8E] :   --P40
+
+  VAL BiasTenExp   IS [43, 89, 132] :
+
+  VAL BiasTen      IS [14, 28, 41, 54] :  --bias changeover points
+
+  -- proc put.byte
+  PROC put.byte ( VAL INT byte )
+    wrch ( byte)
+  :
+
+  -- SCAL00.TSR ScaleX
+  PROC ScaleX (INT Xexp, Xfrac, VAL INT Scale)
+    --scale x by value of 10^Scale
+    INT Carry, N, Places, Sb, St, Zexp, Zfrac :
+    SEQ
+      IF                                   -- get ABS value of scale
+        (Scale < 0)
+          St := -Scale
+        TRUE
+          St := Scale
+      IF
+        -- ten in table
+        St <= Table10                       --easy case, 10 in table
+          SEQ
+            Zexp := PowerTenExp[St]
+            Zfrac := PowerTenFrac[St]
+
+        -- special case
+        St = (BiasTen[1]-1)                 --special case
+          SEQ
+            Zexp := BiasTenExp[1]
+            Zfrac := BiasTenFrac[1]
+
+        -- bias table entry
+        TRUE                                --apply bias
+          SEQ
+            IF                              --get power ten bias
+              IF i = 0 FOR Bias10
+                St < BiasTen[i+1]
+                  Sb := i
+              TRUE                          --too big
+                Sb := -1
+            IF
+              Sb < 0                        --too large
+                Zexp := -1
+              TRUE                          --valid power
+                SEQ
+                  St := (St-BiasTen[Sb]) + 1
+                  Zexp := (PowerTenExp[St]+BiasTenExp[Sb]) + 1
+                  Zfrac, Carry := LONGPROD(PowerTenFrac[St],
+                                              BiasTenFrac[Sb], 0)
+                  Places, Zfrac, Carry := NORMALISE(Zfrac, Carry)
+                  Zexp := Zexp - Places
+
+      IF
+        -- out of range
+        Zexp < 0                              --out of range
+          SEQ
+            IF
+              Scale < 0                      --set to big number
+                Zexp := -RealExp
+              TRUE
+                Zexp := RealExp
+            Zfrac := SignBit                  --prevent normalisation
+
+        -- scale down
+        Scale < 0                             --scale down
+          SEQ
+            Zexp := Xexp - Zexp
+            Zfrac, Carry := LONGDIV(Xfrac>>1, 0, Zfrac)
+            IF
+              Carry = 0                       --get error in result
+                SEQ
+              TRUE                            --note sticky bit
+                Carry := SignBit
+
+        -- scale up
+        TRUE                                  --scale up
+          SEQ
+            Zexp := (Xexp+Zexp) + 1
+            Zfrac, Carry := LONGPROD(Xfrac, Zfrac, 0)
+
+      Places, Xfrac, Carry := NORMALISE(Zfrac, Carry)
+      Xexp := Zexp - Places
+  :
+  -- PROCQU00.TSR PROC QuickLog
+  PROC QuickLog (INT LogX, VAL INT Xexp, Xfrac)
+    -- cheap approximation of Log10, may be 1 too small.
+    INT Borrow, Carry, X :
+    SEQ
+      -- get cheap approx to Log2 of 1.f*2^e as e.f
+      Carry, X := SHIFTRIGHT(Xexp, Xfrac<<1, BitsPerWord/2)
+      IF
+        X < 0                                     --log2 may be small
+          SEQ
+            X, Carry := LONGPROD(-X, R2L+1, 0)
+            Borrow, Carry := LONGDIFF(0, Carry, 0)
+            Borrow, LogX := LONGDIFF(0, X, Borrow)
+        TRUE                                      --log2 about right
+          LogX, Carry := LONGPROD(X, R2L, 0)       --mul by Log10(2)
+  :
+
+  -- PROCRO00.TSR PROC Round
+  PROC Round (INT Xexp, Xfrac, Xint)
+    --round number to nearest integer
+    INT Places, Guard :
+    SEQ
+      IF
+        Xexp >= BitsPerWord                   --outside valid range
+          SEQ
+        TRUE                                  --round X to an integer
+          SEQ
+            Places := BitsPerWord - (Xexp+1)
+            Xint, Guard := SHIFTRIGHT(Xfrac, 0, Places)
+            IF
+              ((Guard /\ SignBit) = 0) OR     --don't round
+                (((Guard/\(~SignBit))\/(Xint/\1)) = 0)
+                SKIP                          --round down/even
+              TRUE
+                Xint := Xint + 1              --round integer
+            Guard, Xfrac := SHIFTLEFT(0, Xint, Places)   --get int as real
+            Xexp := Xexp + Guard
+  :
+
+  -- PROCWR00.TSR PROC WriteDec
+  PROC WriteDec ([]INT Buf, INT Length, VAL INT Num)
+    -- generate unsigned number (assumed to be non-zero)
+    INT N, ix, iy, W :
+    SEQ
+      -- build in reverse order
+      N := Num
+      ix := 0                           --build in reverse order
+      WHILE N <> 0
+        SEQ
+          INT temp :
+          SEQ
+            N, temp := LONGDIV(0, N, 10)
+            Buf[ix] := temp
+          IF
+            (ix\/Buf[ix]) = 0           --dump trailing spaces
+              SKIP
+            TRUE
+              SEQ
+                Buf[ix] := Buf[ix] + (INT '0')
+                ix := ix + 1
+
+      -- get correct order
+      Length := ix
+      ix := ix - 1
+      iy := 0
+      WHILE iy < ix                     --get correct order
+        SEQ
+          N := Buf[ix]
+          Buf[ix] := Buf[iy]
+          Buf[iy] := N
+          iy := iy + 1
+          ix := ix - 1
+  :
+  -- BO00.TSR body
+  INT Ip, Dp :
+  INT dummy.hi, dummy.lo, LogX, N, Places, Scale :
+  INT Xexp, Xfrac, Xint, Yexp, Yfrac :
+  [MaxDecN]INT Buf :
+  SEQ
+    Ip := 0
+    Dp := 0
+    Xexp, Xfrac := SHIFTLEFT(0, X/\(~SignBit), RealShift+1)
+    IF
+      -- inf or NaN
+      Xexp = RealExp                    --inf or NaN
+        SEQ
+          -- sign and number
+          IF
+            (X /\ SignBit) = 0
+              put.byte (INT ' ')
+            TRUE
+              put.byte (INT '-')
+          IF
+            X = RealNaN
+              SEQ
+                put.byte (INT 'N')
+                put.byte (INT 'a')
+                put.byte (INT 'N')
+            TRUE
+              SEQ
+                put.byte (INT 'I')
+                put.byte (INT 'n')
+                put.byte (INT 'f')
+
+          -- space fill
+          IF
+            Dp <> 0                     --pad with spaces
+              SEQ i = 0 FOR (Ip+Dp)-2
+                put.byte (INT ' ')
+            TRUE
+              SEQ
+          IF
+            (Ip = 0) AND (Dp <> 0)      --exp form
+              SEQ
+                put.byte (INT ' ')      --for e+00
+                put.byte (INT ' ')
+                put.byte (INT ' ')
+                put.byte (INT ' ')
+            TRUE
+              SEQ
+
+      -- Zero
+      (Xexp\/Xfrac) = 0                 --zero
+        SEQ
+          IF
+            (X /\ SignBit) = 0
+              put.byte (INT ' ')
+            TRUE
+              put.byte (INT '-')
+          SEQ i = 0 FOR Ip-1
+            put.byte (INT ' ')
+          put.byte (INT '0')
+          put.byte (INT '.')
+          put.byte (INT '0')
+          SEQ i = 0 FOR Dp-1
+            put.byte (INT ' ')
+
+      -- normal
+      TRUE                              --proper value
+        SEQ
+          -- get proper number and LOG
+          IF
+            Xexp = 0                    --ensure normal
+              SEQ
+                Places, dummy.hi, dummy.lo := NORMALISE(Xfrac, 0)
+                Xexp := - (Places + RealXcess)
+            TRUE                        --set top bit
+              SEQ
+                Xfrac := (Xfrac >> 1) \/ SignBit
+                Xexp := Xexp - RealXcess
+          Yexp := Xexp                  --save extended X
+          Yfrac := Xfrac
+          QuickLog (LogX, Xexp, Xfrac)  --get log
+
+          -- get field width
+          IF
+            Dp <> 0                     --field width
+              SEQ
+                N := Ip + Dp            --significant digits
+                IF
+                  N > MaxDecN           --don't print too many
+                    N := MaxDecN
+                  TRUE
+                    SEQ
+            TRUE
+              N := MaxDecN              --default
+
+          -- scale fraction
+          Scale := (N - 1) - LogX
+          ScaleX (Xexp, Xfrac, Scale)   --get X in range
+          Round (Xexp, Xfrac, Xint)     --now as integer
+          IF
+            (Xexp > PowerTenExp[N]) OR
+              ((Xexp = PowerTenExp[N]) AND (Xfrac >= PowerTenFrac[N]))
+              SEQ
+                LogX := LogX + 1        --new scale
+                Xexp := Yexp            --reset X
+                Xfrac := Yfrac
+                ScaleX (Xexp, Xfrac, Scale-1)
+                Round (Xexp, Xfrac, Xint)
+            TRUE                        --X in correct range
+              SEQ
+
+          WriteDec (Buf, Places, Xint)         --get number string
+          -- check for exponential form
+          IF
+            -- good default
+            (Dp = 0) AND ((-3) <= LogX) AND (LogX < N)  --good default form
+              SKIP
+
+            -- messy exponent
+            (Ip = 0) OR (LogX >= Ip) OR
+              ((-LogX) > Dp)            --use exp form
+              SEQ
+                -- sign, 0.
+                IF
+                  (X /\ SignBit) = 0
+                    put.byte (INT ' ')
+                  TRUE
+                    put.byte (INT '-')
+                put.byte (Buf[0])
+                put.byte (INT '.')
+
+                -- fraction
+                IF
+                  Dp <> 0               --exp form requested
+                    SEQ
+                      SEQ i = 1 FOR Dp-1
+                        IF
+                          i < Places
+                            put.byte (Buf[i])
+                          i = 1         --only one digit
+                            put.byte (INT '0')
+                          TRUE          --space fill field
+                            put.byte (INT ' ')
+                  Places <= 1           --only one digit
+                    put.byte (INT '0')
+                  TRUE                  --output all digits
+                    SEQ i = 1 FOR Places-1
+                      put.byte (Buf[i])
+
+                -- exponent
+                put.byte (INT 'E')
+                IF
+                  LogX < 0
+                    SEQ
+                      put.byte (INT '-')
+                      LogX := -LogX
+                  TRUE
+                    put.byte (INT '+')
+                put.byte ((LogX/10) + (INT '0'))
+                put.byte ((LogX\10) + (INT '0'))
+                Places := 0             --flag done
+
+            -- not sure any more
+            TRUE
+              SKIP
+
+          -- output correct format number
+          IF
+            -- already sent
+            Places = 0                  --number already output
+              SKIP
+
+            -- normal form
+            TRUE                        --output number
+              INT Ipl, Dpl :
+              SEQ
+                -- see if 0.
+                IF
+                  LogX <= 0                  --always 0.
+                    Scale := 0
+                  TRUE
+                    Scale := LogX
+
+                -- check for free format
+                IF
+                  Dp = 0                     --free format
+                    SEQ
+                      IF
+                        LogX < 0
+                          Ipl := 1             --sign and 0.
+                        TRUE
+                          Ipl := LogX + 1
+                      Dpl := Places - LogX
+                      IF
+                        Dpl <= 0
+                          Dpl := 1
+                        TRUE
+                          SEQ
+                  TRUE
+                    SEQ
+                      Ipl := Ip
+                      Dpl := Dp
+
+                -- integer
+                SEQ i = LogX-Ipl FOR Ipl+1
+                  IF
+                    ((i = LogX) AND (LogX < 0)) OR (i >= Places)
+                      put.byte (INT '0')
+                    i = (LogX-(Scale+1))
+                      IF
+                        (X /\ SignBit) = 0
+                          put.byte (INT ' ')
+                        TRUE
+                          put.byte (INT '-')
+                    i < (-1)
+                      put.byte (INT ' ')
+                    (0 <= i) AND (i < Places)
+                      put.byte (Buf[i])
+
+                put.byte (INT '.')
+                -- fraction
+                SEQ i = (LogX+1) FOR Dpl
+                  IF
+                    ((i = (LogX+1)) AND (i >= Places)) OR (i < 0)
+                      put.byte (INT '0')
+                    (0 <= i) AND (i < Places)
+                      put.byte (Buf[i])
+                    i >= Places
+                      put.byte (INT ' ')
+:
+
+-- proc writef        ( VAL []BYTE s, VAL INT a, b, c, d )
+PROC writef ( VAL [] BYTE str, VAL INT a, b, c, d)
+  INT chptr, ch, ptr :
+  [4] INT args :
+  SEQ
+    -- init
+    ptr     := 0
+    chptr   := 0
+    args[0] := a
+    args[1] := b
+    args[2] := c
+    args[3] := d
+
+    WHILE chptr < (SIZE str)
+      -- write string
+      TIMER clock :
+      INT now :
+      SEQ
+        ch := INT str[chptr]
+        IF
+          -- % escape sequence
+          ch = (INT '%')
+            SEQ
+              chptr := chptr + 1
+              ch := INT str [chptr]
+              IF
+                -- %I
+                (ch = (INT 'I')) OR (ch = (INT 'i'))
+                  SEQ
+                    writen ( args[ptr])
+                    IF
+                      ptr = 3
+                        SKIP
+                      TRUE
+                        ptr := ptr + 1
+
+                -- %F
+                (ch = (INT 'F')) OR (ch = (INT 'f'))
+                  SEQ
+                    writeReal ( args[ptr])
+                    IF
+                      ptr = 3
+                        SKIP
+                      TRUE
+                        ptr := ptr + 1
+                TRUE
+                  SKIP
+
+          -- TRUE, ch
+          TRUE
+            wrch ( ch)
+
+        chptr := chptr + 1
+
+    wrch ( -7)
+:
+
+-- proc initBYTEvec      ( []BYTE vec, VAL INT pattern, bytes )
+PROC initBYTEvec ( [] BYTE vec, VAL INT pattern, bytes )
+  INT dest, xfer :
+  BYTE set :
+  SEQ
+    set := BYTE (pattern /\ #FF)
+    -- init
+    vec [0] := set
+    vec [1] := set
+    vec [2] := set
+    vec [3] := set
+    xfer    := 4
+    dest    := xfer
+
+    WHILE dest < bytes
+      -- slice and slip
+      SEQ
+        IF
+          (dest + xfer) < bytes
+            [ vec FROM dest FOR xfer ] := [ vec FROM 0 FOR xfer ]
+          TRUE
+            SEQ
+              xfer := bytes - dest
+              [ vec FROM dest FOR xfer ] := [ vec FROM 0 FOR xfer ]
+        dest := dest + xfer
+        xfer := xfer + xfer
+:
+
+-- proc initWORDvec      ( []INT  vec, VAL INT pattern, words )
+PROC initWORDvec ( [] INT vec, VAL INT pattern, words )
+  INT dest, xfer :
+  BYTE set :
+  SEQ
+    -- init
+    vec [0] := pattern
+    xfer    := 1
+    dest    := xfer
+
+    WHILE dest < words
+      -- slice and slip
+      SEQ
+        IF
+          (dest + xfer) < words
+            [ vec FROM dest FOR xfer ] := [ vec FROM 0 FOR xfer ]
+          TRUE
+            SEQ
+              xfer := words - dest
+              [ vec FROM dest FOR xfer ] := [ vec FROM 0 FOR xfer ]
+        dest := dest + xfer
+        xfer := xfer + xfer
+:

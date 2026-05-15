@@ -1,0 +1,166 @@
+--{{{  proc reflectRay ( INT reflected, incident ) 
+PROC reflectRay ( INT reflected, incident, 
+                  REAL32 Vprime, [3] REAL32 Vvec, BOOL flip ) 
+  --{{{  where normalization is necessary 
+  -- 
+  -- this code assumes a ray normalized on entry. if it is not, you are in 
+  -- trouble 
+  -- 
+  -- normalization is not maintained after a reflection, but from the 
+  -- geometry of the system ( see above) we can determine that 
+  -- the ratio of V' to V is the ratio of R' to R 
+  -- 
+  -- now V is 1, R is 1, so to obtain R from R' 
+  -- R = (R' * V) / V' 
+  -- or R = R'/V' 
+  -- 
+  -- so renormalization now costs 3 divides, not 3 muls, 2 adds and 1 root 
+  -- 
+  --}}} 
+  node IS [ ftree FROM incident  FOR nodeSize ] : 
+  spec IS [ ftree FROM reflected FOR nodeSize ] : 
+  REAL32 V.N, hyp : 
+  SEQ 
+    dotProduct ( V.N, [ node FROM n.dx FOR 3 ], [ node FROM n.normx FOR 3 ] ) 
+    --{{{  if V.N > 0 invert normal and V.N 
+    IF 
+      V.N > 0.0 (REAL32) 
+        [3] INT normal RETYPES [ node FROM n.normx FOR 3 ] : 
+        SEQ 
+          normal [0] := normal [0] >< mint 
+          normal [1] := normal [1] >< mint 
+          normal [2] := normal [2] >< mint 
+          Vprime := 1.0 (REAL32) / V.N 
+          flip   := TRUE 
+      TRUE 
+        SEQ 
+          Vprime := (-1.0 (REAL32)) / V.N 
+          flip   := FALSE 
+    --}}} 
+    --{{{  and hence R 
+    -- 
+    --  V'/V = dxV' / dxV 
+    --                  _ _ 
+    --  V = 1, V' = -1/(N.V) 
+    -- 
+    --  so dxV' = dxV*Vprime 
+    -- 
+    --  so Rx = Nx + Nx + dxV*Vprime 
+    --     Ry = Ny + Ny + dyV*Vprime 
+    --     Rz = Nz + Nz + dzV*Vprime 
+    -- 
+    REAL32 twoN : 
+    SEQ 
+      twoN        := node [ n.normx] * 2.0 (REAL32) 
+      Vvec [0]    := node [ n.dx] * Vprime 
+      spec [n.dx] := Vvec [0]  + twoN 
+     
+      twoN        := node [ n.normy] * 2.0 (REAL32) 
+      Vvec [1]    := node [ n.dy] * Vprime 
+      spec [n.dy] := Vvec [1]  + twoN 
+     
+      twoN        := node [n.normz] * 2.0 (REAL32) 
+      Vvec [2]    := node [n.dz] * Vprime 
+      spec [n.dz] := Vvec [2]  + twoN 
+    --}}} 
+ 
+    spec [ n.dx] := spec [ n.dx] / Vprime 
+    spec [ n.dy] := spec [ n.dy] / Vprime 
+    spec [ n.dz] := spec [ n.dz] / Vprime 
+ 
+    spec [ n.startx] := node [ n.sectx] + node [ n.normx] 
+    spec [ n.starty] := node [ n.secty] + node [ n.normy] 
+    spec [ n.startz] := node [ n.sectz] + node [ n.normz] 
+: 
+--}}} 
+--{{{  proc refractRay () 
+PROC refractRay ( INT refracted, incident, 
+                  REAL32 Vprime, [3] REAL32 Vvec, 
+                  BOOL   flip, totalInternal ) 
+  --   _       _   _     _ 
+  --   P  = kf(N + V') - N 
+  -- 
+  --                  2    2   _    _  2  -1/2 
+  --    where kf = (kn |V'| - |V' + N'| ) 
+  -- 
+  --    kn = index of refraction 
+  --               _ _ 
+  --  NOTE that if V.N < 0 we are INSIDE the object - be careful about 
+  --  the refractive index 
+ 
+  --{{{  abbreviations, locals 
+  --{{{  grab node 
+   
+  node IS [ ftree FROM incident  FOR nodeSize ] : 
+  [nodeSize] INT inode RETYPES node : 
+  --}}} 
+  --{{{  grab refracted ray 
+   
+  frac IS [ ftree FROM refracted FOR nodeSize ] : 
+  [nodeSize] INT ifrac RETYPES frac : 
+  --}}} 
+  --{{{  find object, refractive index 
+   
+  VAL  objptr IS inode  [ n.objptr] :  -- points to size word 
+  VAL  kn     IS fworld [ objptr + (o.refix + 1)] : -- skip size word 
+  --}}} 
+  --{{{  locals 
+   
+  REAL32 kn.Vprime, Vprime.plus.N : 
+   
+  [3] REAL32 t : -- temporary vector 
+   
+  [3] REAL32 norm IS [ node FROM n.normx FOR 3 ] : 
+  [3] INT inorm RETYPES norm : 
+  --}}} 
+  --}}} 
+  SEQ 
+    --{{{  get kn^2|V`|^2 
+    IF 
+      flip 
+        kn.Vprime := (Vprime * Vprime) / kn 
+      TRUE 
+        kn.Vprime := (Vprime * Vprime) * kn 
+    --}}} 
+    --{{{  get |V' + N|^2 
+     
+    t [0] := norm [0] + Vvec [0] 
+    t [1] := norm [1] + Vvec [1] 
+    t [2] := norm [2] + Vvec [2] 
+     
+    Vprime.plus.N  := (t [0] * t [0]) + 
+                     ((t [1] * t [1]) + 
+                      (t [2] * t [2])) 
+     
+    --}}} 
+    IF 
+      --{{{  total internal reflection 
+      Vprime.plus.N > kn.Vprime 
+        totalInternal := TRUE 
+      --}}} 
+      --{{{  refracted ok, do more maths 
+      TRUE 
+        REAL32 kf2, kf : 
+        SEQ 
+          totalInternal := FALSE 
+       
+          kf2 := kn.Vprime - Vprime.plus.N 
+          kf := SQRT(kf2) 
+       
+          t [0] := t [0] / kf  -- get kf (N + V') 
+          t [1] := t [1] / kf 
+          t [2] := t [2] / kf 
+       
+          frac [ n.dx] := t [0] - norm [0] 
+          frac [ n.dy] := t [1] - norm [1] 
+          frac [ n.dz] := t [2] - norm [2] 
+       
+          normalize ( [ frac FROM n.dx FOR 3 ], kf ) 
+       
+          frac [ n.startx] := node [ n.sectx] - node [ n.normx] 
+          frac [ n.starty] := node [ n.secty] - node [ n.normy] 
+          frac [ n.startz] := node [ n.sectz] - node [ n.normz] 
+      --}}} 
+: 
+ 
+--}}} 

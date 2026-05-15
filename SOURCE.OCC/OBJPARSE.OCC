@@ -1,0 +1,914 @@
+-- Code to read in world model from host system (SUN 3/160)
+-- Created 1/12/89
+-- Change history:
+--   Code to read new primitives added by Dave Snowdon 2/12/89
+--   Code to create box primitive added by Dave Snowdon 6/1/90
+--   Dave's & Gary's versions stuck together 16/1/90
+--   Code to set up cones added by Dave Snowdon 25/1/90
+--   Code to set up quadrics added by Dave Snowdon 30/1/90
+--   Box setup code improved (shortened) by Dave Snowdon 11/2/90
+--   Texture map primitive added 26/2/90 by G Churchouse
+
+-- read object header
+obj.hdr [0]  := char
+fromSender ? char
+obj.hdr [1]  := char
+fromSender ? char
+legal := ( char = op.divider )
+error.op := 1
+error.line := error.line + 1
+--
+--  determine object
+IF
+  legal
+    SEQ
+      --  determine object
+      IF
+        ((obj.hdr[0] = 's') AND (obj.hdr[1] = 'p'))
+          SEQ
+            obj.type := o.sphere
+            obj.comd := c.object
+            obj.size := s.size
+        ((obj.hdr[0] = 'p') AND (obj.hdr[1] = 'l'))
+          SEQ
+            obj.type := o.plane
+            obj.comd := c.object
+            obj.size := p.size
+        ((obj.hdr[0] = 'm') AND (obj.hdr[1] = 'p'))
+          SEQ
+            obj.type := o.multiplane
+            obj.comd := c.object
+            obj.size := mp.size
+        ((obj.hdr[0] = 'l') AND (obj.hdr[1] = 'i'))
+          SEQ
+            obj.comd := c.light
+            obj.size := l.size
+
+        -- **** object is a ring
+        ((obj.hdr[0] = 'r') AND (obj.hdr[1] = 'g'))
+          SEQ
+            obj.type := o.ring
+            obj.comd := c.object
+            obj.size := rg.size
+
+        -- **** object is a triangle
+        ((obj.hdr[0] = 't') AND (obj.hdr[1] = 'r'))
+          SEQ
+            obj.type := o.triangle
+            obj.comd := c.object
+            obj.size := tr.size
+
+        -- **** object is a box (parallelpiped)
+        ((obj.hdr[0] = 'b') AND (obj.hdr[1] = 'x'))
+          SEQ
+            obj.type := o.box
+            obj.comd := c.object
+            obj.size := bx.size
+
+        -- **** object is a cylinder
+        ((obj.hdr[0] = 'c') AND (obj.hdr[1] = 'y'))
+          SEQ
+            obj.type := o.cylinder
+            obj.comd := c.object
+            obj.size := cy.size
+
+        -- **** object is a cone
+        ((obj.hdr[0] = 'c') AND (obj.hdr[1] = 'o'))
+          SEQ
+            obj.type := o.cone
+            obj.comd := c.object
+            obj.size := co.size
+
+        -- **** object is a quadric
+        ((obj.hdr[0] = 'q') AND (obj.hdr[1] = 'u'))
+          SEQ
+            obj.type := o.quadric
+            obj.comd := c.object
+            obj.size := qu.size
+
+        ((obj.hdr[0] = 'r') AND (obj.hdr[1] = 'd'))
+          SEQ
+            obj.comd := c.runData
+            obj.size := 20
+
+        -- **** Gary's texture map primitive
+        ((obj.hdr[0] = 't') AND (obj.hdr[1] = 'e'))
+          SEQ
+            obj.comd := c.texture
+            obj.size := texture.size
+
+        TRUE
+          SEQ
+            legal := FALSE
+            error.op := 1
+  TRUE
+    SKIP
+
+--  read eccentricities
+IF
+  legal
+    SEQ
+      --  read eccentricities
+      IF
+        --  run data
+        ( obj.comd = c.runData )
+          SEQ
+            --  decode rendering mode
+            fromSender ? char
+            error.op := error.op + 1
+            IF
+              char = rend.adapt
+                rend.mode := m.adaptive
+              char = rend.dumb
+                rend.mode := m.dumb
+              char = rend.test
+                rend.mode := m.test
+              TRUE
+                legal := FALSE
+            IF
+              legal
+                SEQ
+                  fromSender ? char
+                  legal := ( char = op.divider )
+              TRUE
+                SKIP
+
+            --  get patchsize and scalefactor
+            IF
+              legal
+                SEQ
+                  --  read patchsize
+                  read.int( patchsize, legal )
+                  IF
+                    legal
+                      SEQ
+                        --  read scalefactor
+                        read.int( sfactor, legal )
+                        error.op := 4
+
+                    TRUE
+                      error.op := 3
+              TRUE
+                error.op := 2
+
+        --  solid object
+        (obj.comd = c.object)
+          SEQ
+            --  decode attributes
+            --  initialise
+            attr.bits := 0 (INT)
+            error.op := error.op + 1
+            fromSender ? char
+
+            -- read attrbute characters
+            WHILE ((char <> op.divider) AND (legal))
+              SEQ
+                --  add attribute to attribute word
+                IF
+                  char = attr.spec
+                    attr.bits := attr.bits \/ a.spec
+                  char = attr.frac
+                    attr.bits := attr.bits \/ a.frac
+                  char = attr.bound0
+                    attr.bits := attr.bits \/ a.bound0
+                  char = attr.bound1
+                    attr.bits := attr.bits \/ a.bound1
+                  char = attr.bump
+                    attr.bits := attr.bits \/ a.bump
+                  --****************************************
+                  char = attr.texture
+                    attr.bits := attr.bits \/ a.tex
+                  char = attr.alias.1
+                    attr.bits := attr.bits \/ a.tex.alias.1
+                  char = attr.alias.2
+                    attr.bits := attr.bits \/ a.tex.alias.2
+                  --****************************************
+                  TRUE
+                    legal := FALSE
+
+                --  read another
+                IF
+                  legal
+                    fromSender ? char
+                  TRUE
+                    SKIP
+
+            IF
+              legal
+                SEQ
+                  IF
+                    --  plane then decode x,y or z
+                    obj.type = o.plane
+                      SEQ
+                        fromSender ? char
+                        error.op := error.op + 1
+                        IF
+                          char = pltype.x
+                            plane.axis := x.axis
+                          char = pltype.y
+                            plane.axis := y.axis
+                          char = pltype.z
+                            plane.axis := z.axis
+                          TRUE
+                            legal := FALSE
+                        fromSender ? char
+                        legal := ( char = op.divider )
+                    TRUE
+                      SKIP
+              TRUE
+                SKIP
+        TRUE
+          SKIP
+  TRUE
+    SKIP
+
+--  read floating point values
+IF
+  legal
+    SEQ
+      --*********************************
+      -- zero all operands
+  
+      SEQ index = 0 FOR ( SIZE operand )
+        operand[index] := 0.0(REAL32)
+
+      --*********************************  
+  
+      --  read floating point values
+      stillmore := TRUE
+      opindx := 0 (INT)
+      WHILE (( stillmore ) AND ( legal ))
+        SEQ
+          error.op := error.op + 1
+          opindx := opindx + 1
+          read.real32(operand[opindx], stillmore, legal)
+  TRUE
+    SKIP
+
+--  create data structures
+IF
+  legal
+    SEQ
+      --  create data structures
+      IF
+        --  sphere
+        ((obj.comd = c.object) AND (obj.type = o.sphere))
+          SEQ
+            temp[ o.type ] := o.sphere
+            temp[ o.attr ] := attr.bits
+
+            [70] REAL32 ftemp RETYPES temp :
+            SEQ
+              ftemp[ o.kdR ] := operand[1]
+              ftemp[ o.kdG ] := operand[2]
+              ftemp[ o.kdB ] := operand[3]
+              ftemp[  o.ks ] := operand[4]
+              ftemp[  o.kg ] := operand[5]
+              ftemp[ s.rad ] := operand[6]
+              ftemp[   s.x ] := operand[7]
+              ftemp[   s.y ] := operand[8]
+              ftemp[   s.z ] := operand[9]
+              ftemp[o.map]   := operand[10]
+              ftemp[o.xmitR] := operand[11]
+              ftemp[o.xmitG] := operand[12]
+              ftemp[o.xmitB] := operand[13]
+              ftemp[o.power] := operand[14]
+              ftemp[o.refix] := operand[15]
+        --
+        --  xyplane
+        --
+        --  xzplane
+        --
+        --  yzplane
+        --
+        --  plane
+        ((obj.comd = c.object) AND (obj.type = o.plane))
+          SEQ
+            temp[ o.type ] := o.plane
+            temp[ o.attr ] := attr.bits
+            temp[ p.axis ] := plane.axis
+
+            [70] REAL32 ftemp RETYPES temp :
+            SEQ
+              ftemp[o.kdR]    := operand[1]
+              ftemp[o.kdG]    := operand[2]
+              ftemp[o.kdB]    := operand[3]
+              ftemp[o.ks]     := operand[4]
+              ftemp[o.kg]     := operand[5]
+              ftemp[p.x]      := operand[6]
+              ftemp[p.y]      := operand[7]
+              ftemp[p.z]      := operand[8]
+              ftemp[p.sizex]  := operand[9]
+              ftemp[p.sizey]  := operand[10]
+              ftemp[p.sizez]  := operand[11]
+              ftemp[o.map]    := operand[12]
+              ftemp[o.xmitR]  := operand[13]
+              ftemp[o.xmitG]  := operand[14]
+              ftemp[o.xmitB]  := operand[15]
+              ftemp[o.power]  := operand[16]
+              ftemp[o.refix]  := operand[17]
+
+        --  multiplane
+        -- **** modified to use CalcplaneEqn 6/1/90
+        ((obj.comd = c.object) AND (obj.type = o.multiplane))
+          --  variables
+          [3] REAL32 n, start, vect1, vect2 :
+          [4] REAL32 e :
+
+          VAL x IS 0 :
+          VAL y IS 1 :
+          VAL z IS 2 :
+
+          VAL a IS 0 :
+          VAL b IS 1 :
+          VAL c IS 2 :
+          VAL d IS 3 :
+          VAL zero IS 0.0(REAL32) :
+
+          SEQ
+            --  work out equation of plane
+
+            --  create vector equation of plane
+            start[x] := operand[6]
+            start[y] := operand[7]
+            start[z] := operand[8]
+
+            vect1[x] := operand[9]  - operand[6]
+            vect1[y] := operand[10] - operand[7]
+            vect1[z] := operand[11] - operand[8]
+
+            vect2[x] := operand[12] - operand[6]
+            vect2[y] := operand[13] - operand[7]
+            vect2[z] := operand[14] - operand[8]
+
+            CalcPlaneEqn(e, n, start, vect1, vect2)
+
+            temp[ o.type ] := o.multiplane
+            temp[ o.attr ] := attr.bits
+
+            [70] REAL32 ftemp RETYPES temp :
+            SEQ
+              ftemp[ o.kdR ]   := operand[1]
+              ftemp[ o.kdG ]   := operand[2]
+              ftemp[ o.kdB ]   := operand[3]
+              ftemp[  o.ks ]   := operand[4]
+              ftemp[  o.kg ]   := operand[5]
+              ftemp[mp.px  ]   := operand[6]
+              ftemp[mp.py  ]   := operand[7]
+              ftemp[mp.pz  ]   := operand[8]
+              ftemp[mp.equa ]  := e[a]
+              ftemp[mp.equb ]  := e[b]
+              ftemp[mp.equc ]  := e[c]
+              ftemp[mp.equd ]  := e[d]
+              ftemp[mp.normx]  := n[a]
+              ftemp[mp.normy]  := n[b]
+              ftemp[mp.normz]  := n[c]
+              ftemp[mp.sizex]  := operand[15]
+              ftemp[mp.sizey]  := operand[16]
+              ftemp[mp.sizez]  := operand[17]
+              ftemp[o.map]     := operand[18]
+              ftemp[o.xmitR]   := operand[19]
+              ftemp[o.xmitG]   := operand[20]
+              ftemp[o.xmitB]   := operand[21]
+              ftemp[o.power]   := operand[22]
+              ftemp[o.refix]   := operand[23]
+
+        --  ring
+        ((obj.comd = c.object) AND (obj.type = o.ring))
+          --  variables
+          [3] REAL32 n, start, vect1, vect2 :
+          [4] REAL32 e :
+
+          VAL x IS 0 :
+          VAL y IS 1 :
+          VAL z IS 2 :
+
+          VAL a IS 0 :
+          VAL b IS 1 :
+          VAL c IS 2 :
+          VAL d IS 3 :
+          VAL zero IS 0.0(REAL32) :
+
+          SEQ
+            --  work out equation of plane (in which the ring lies)
+
+            --  create vector equation of plane
+            start[x] := operand[6]
+            start[y] := operand[7]
+            start[z] := operand[8]
+
+            vect1[x] := operand[9] - operand[6]
+            vect1[y] := operand[10] - operand[7]
+            vect1[z] := operand[11] - operand[8]
+
+            vect2[x] := operand[12] - operand[6]
+            vect2[y] := operand[13] - operand[7]
+            vect2[z] := operand[14] - operand[8]
+
+            CalcPlaneEqn(e, n, start, vect1, vect2)
+
+            temp[o.type] := o.ring
+            temp[o.attr] := attr.bits
+
+            [70] REAL32 ftemp RETYPES temp :
+            SEQ
+              ftemp[o.kdR]     := operand[1]
+              ftemp[o.kdG]     := operand[2]
+              ftemp[o.kdB]     := operand[3]
+              ftemp[o.ks]      := operand[4]
+              ftemp[o.kg]      := operand[5]
+              ftemp[rg.px]     := operand[6]
+              ftemp[rg.py]     := operand[7]
+              ftemp[rg.pz]     := operand[8]
+              ftemp[rg.equa]   := e[a]
+              ftemp[rg.equb]   := e[b]
+              ftemp[rg.equc]   := e[c]
+              ftemp[rg.equd]   := e[d]
+              ftemp[rg.normx]  := n[x]
+              ftemp[rg.normy]  := n[y]
+              ftemp[rg.normz]  := n[z]
+              ftemp[rg.ir]     := operand[15]
+              ftemp[rg.or]     := operand[16]
+              ftemp[o.map]     := operand[17]
+              ftemp[o.xmitR]   := operand[18]
+              ftemp[o.xmitG]   := operand[19]
+              ftemp[o.xmitB]   := operand[20]
+              ftemp[o.power]   := operand[21]
+              ftemp[o.refix]   := operand[22]
+
+              -- bounding sphere
+              ftemp[bs.rad]    := operand[16]
+              ftemp[bs.x]      := start[x]
+              ftemp[bs.y]      := start[y]
+              ftemp[bs.z]      := start[z]
+
+        -- triangle
+        ((obj.comd = c.object) AND (obj.type = o.triangle))
+          REAL32     x0, y0, z0,
+                     dist1, dist2, dist3 :
+          [3] REAL32 n, start, vect1, vect2 :
+          [4] REAL32 e :
+
+          VAL x IS 0 :
+          VAL y IS 1 :
+          VAL z IS 2 :
+
+          VAL a IS 0 :
+          VAL b IS 1 :
+          VAL c IS 2 :
+          VAL d IS 3 :
+          VAL zero IS 0.0(REAL32) :
+
+          SEQ
+            --  work out equation of plane
+
+            --  create vector equation of plane
+            start[x] := operand[6]
+            start[y] := operand[7]
+            start[z] := operand[8]
+
+            vect1[x] := operand[9] - operand[6]
+            vect1[y] := operand[10] - operand[7]
+            vect1[z] := operand[11] - operand[8]
+
+            vect2[x] := operand[12] - operand[6]
+            vect2[y] := operand[13] - operand[7]
+            vect2[z] := operand[14] - operand[8]
+
+            CalcPlaneEqn(e, n, start, vect1, vect2)
+
+            temp[o.type] := o.triangle
+            temp[o.attr] := attr.bits
+
+            [70] REAL32 ftemp RETYPES temp :
+            SEQ
+              ftemp[o.kdR]     := operand[1]
+              ftemp[o.kdG]     := operand[2]
+              ftemp[o.kdB]     := operand[3]
+              ftemp[o.ks]      := operand[4]
+              ftemp[o.kg]      := operand[5]
+              ftemp[tr.x]      := operand[6]
+              ftemp[tr.y]      := operand[7]
+              ftemp[tr.z]      := operand[8]
+              ftemp[tr.vect1x] := operand[9]  - operand[6]
+              ftemp[tr.vect1y] := operand[10] - operand[7]
+              ftemp[tr.vect1z] := operand[11] - operand[8]
+              ftemp[tr.vect2x] := operand[12] - operand[6]
+              ftemp[tr.vect2y] := operand[13] - operand[7]
+              ftemp[tr.vect2z] := operand[14] - operand[8]
+              ftemp[tr.equa]   := e[a]
+              ftemp[tr.equb]   := e[b]
+              ftemp[tr.equc]   := e[c]
+              ftemp[tr.equd]   := e[d]
+              ftemp[tr.normx]  := n[a]
+              ftemp[tr.normy]  := n[b]
+              ftemp[tr.normz]  := n[c]
+              ftemp[o.map]     := operand[15]
+              ftemp[o.xmitR]   := operand[16]
+              ftemp[o.xmitG]   := operand[17]
+              ftemp[o.xmitB]   := operand[18]
+              ftemp[o.power]   := operand[19]
+              ftemp[o.refix]   := operand[20]
+
+              -- bounding sphere
+              -- calculate vector for half of one side
+              vect1[x] := (operand[9]  - operand[6]) / 2.0(REAL32)
+              vect1[y] := (operand[10] - operand[7]) / 2.0(REAL32)
+              vect1[z] := (operand[11] - operand[8]) / 2.0(REAL32)
+
+              -- calculate vector which bisects opposite vertex
+              vect2[x] := vect1[x] + (operand[6] - operand[12])
+              vect2[y] := vect1[y] + (operand[7] - operand[13])
+              vect2[z] := vect1[z] + (operand[8] - operand[14])
+
+              -- find centre of triangle
+              x0 := (vect2[x] / 3.0(REAL32)) + operand[12]
+              y0 := (vect2[y] / 3.0(REAL32)) + operand[13]
+              z0 := (vect2[z] / 3.0(REAL32)) + operand[14]
+
+              -- now find vertex furthest from centre, so we can
+              -- calculate radius of bounding sphere
+              dist1 := distance(x0, y0, z0,
+                                operand[6], operand[7], operand[8])
+              dist2 := distance(x0, y0, z0,
+                                operand[9], operand[10], operand[11])
+              dist3 := distance(x0, y0, z0,
+                                operand[12], operand[13], operand[14])
+
+              IF
+                ((dist1 > dist2) AND (dist1 > dist3))
+                  ftemp[bs.rad] := dist1
+
+                ((dist2 > dist1) AND (dist2 > dist3))
+                  ftemp[bs.rad] := dist2
+
+                ((dist3 > dist1) AND (dist3 > dist2))
+                  ftemp[bs.rad] := dist3
+
+                TRUE
+                  ftemp[bs.rad] := dist1
+
+              -- store centre point
+              ftemp[bs.x] := x0
+              ftemp[bs.y] := y0
+              ftemp[bs.z] := z0
+
+        -- box
+        -- box specified as point of bottom/front/left corner
+        -- + width, height & depth of box
+        -- + amount to rotate in x and z directions
+
+        ((obj.comd = c.object) AND (obj.type = o.box))
+          VAL x           IS 0 :
+          VAL y           IS 1 :
+          VAL z           IS 2 :
+          VAL two IS 2.0(REAL32) :
+          SEQ
+            temp[o.type] := o.box
+            temp[o.attr] := attr.bits
+
+            [70] REAL32 ftemp RETYPES temp :
+            SEQ
+              ftemp[o.kdR]        := operand[1]
+              ftemp[o.kdG]        := operand[2]
+              ftemp[o.kdB]        := operand[3]
+              ftemp[o.ks]         := operand[4]
+              ftemp[o.kg]         := operand[5]
+              ftemp[bx.x]         := operand[6]
+              ftemp[bx.y]         := operand[7]
+              ftemp[bx.z]         := operand[8]
+              ftemp[bx.hwidth]    := operand[9]  / two
+              ftemp[bx.hheight]   := operand[10] / two
+              ftemp[bx.hdepth]    := operand[11] / two
+              ftemp[bx.rot.sin.x] := SIN(DegToRad(operand[12]))
+              ftemp[bx.rot.sin.y] := SIN(DegToRad(operand[13]))
+              ftemp[bx.rot.sin.z] := SIN(DegToRad(operand[14]))
+              ftemp[bx.rot.cos.x] := COS(DegToRad(operand[12]))
+              ftemp[bx.rot.cos.y] := COS(DegToRad(operand[13]))
+              ftemp[bx.rot.cos.z] := COS(DegToRad(operand[14]))
+              ftemp[o.map]        := operand[15]
+              ftemp[o.xmitR]      := operand[16]
+              ftemp[o.xmitG]      := operand[17]
+              ftemp[o.xmitB]      := operand[18]
+              ftemp[o.power]      := operand[19]
+              ftemp[o.refix]      := operand[20]
+
+              -- bounding sphere
+              -- store centre of sphere (in world space) in box record
+              ftemp[bs.x] := operand[6]
+              ftemp[bs.y] := operand[7]
+              ftemp[bs.z] := operand[8]
+
+              -- work out radius of the bounding sphere
+              ftemp[bs.rad] := SQRT(((ftemp[bx.hwidth] * ftemp[bx.hwidth]) +
+                                     (ftemp[bx.hheight] * ftemp[bx.hheight])) +
+                                     (ftemp[bx.hheight] * ftemp[bx.hheight]))
+
+        --  cylinder
+        ((obj.comd = c.object) AND (obj.type = o.cylinder))
+          SEQ
+            temp[o.type] := o.cylinder
+            temp[o.attr] := attr.bits
+
+            VAL two IS 2.0(REAL32) :
+            REAL32      tmp :
+            [70] REAL32 ftemp RETYPES temp :
+            SEQ
+              ftemp[o.kdR]     := operand[1]
+              ftemp[o.kdG]     := operand[2]
+              ftemp[o.kdB]     := operand[3]
+              ftemp[o.ks]      := operand[4]
+              ftemp[o.kg]      := operand[5]
+              ftemp[cy.x]      := operand[6]
+              ftemp[cy.y]      := operand[7]
+              ftemp[cy.z]      := operand[8]
+              ftemp[cy.vectx]  := operand[9]  - operand[6]
+              ftemp[cy.vecty]  := operand[10] - operand[7]
+              ftemp[cy.vectz]  := operand[11] - operand[8]
+              ftemp[cy.rad]    := operand[12]
+              ftemp[o.map]     := operand[13]
+              ftemp[o.xmitR]   := operand[14]
+              ftemp[o.xmitG]   := operand[15]
+              ftemp[o.xmitB]   := operand[16]
+              ftemp[o.power]   := operand[17]
+              ftemp[o.refix]   := operand[18]
+
+              -- bounding sphere
+              ftemp[bs.x]      := (operand[6] + operand[9])  / two
+              ftemp[bs.y]      := (operand[7] + operand[10]) / two
+              ftemp[bs.z]      := (operand[8] + operand[11]) / two
+              tmp              := distance(operand[6], operand[7],  operand[8],
+                                           operand[9], operand[10], operand[11]) / two
+              ftemp[bs.rad]    := SQRT((tmp * tmp) + (operand[12] * operand[12]))
+
+        --  cone
+        ((obj.comd = c.object) AND (obj.type = o.cone))
+          VAL    PI     IS 3.1415927(REAL32) :
+          VAL    ninety IS 90.0(REAL32) :
+          VAL    OneEighty IS 180.0(REAL32) :
+          VAL    zero   IS 0.0(REAL32) :
+          VAL    two    IS 2.0(REAL32) :
+          REAL32 gradient, height,
+                 vx, vy, vz,
+                 hyp,
+                 rotate.x, rotate.z :
+          SEQ
+            temp[o.type] := o.cone
+            temp[o.attr] := attr.bits
+
+            height   := distance(operand[6], operand[7], operand[8],
+                                 operand[9], operand[10], operand[11])
+            gradient := operand[12] / height
+            vx       := operand[9]  - operand[6]
+            vy       := operand[10] - operand[7]
+            vz       := operand[11] - operand[8]
+
+            -- calculate angle to rotate about x-axis
+            IF
+              (vy <> zero)
+                SEQ
+                  hyp      := SQRT((vy * vy) + (vz * vz))
+                  rotate.x := ACOS(ABS(vy) / hyp)
+                  IF
+                    ((vy < zero) AND (vz > zero))
+                      rotate.x := rotate.x -- + (PI / two)
+                    ((vy > zero) AND (vz < zero))
+                      rotate.x := rotate.x - (PI / two)
+                    ((vy < zero) AND (vz < zero))
+                      rotate.x := -rotate.x
+                    ((vy < zero) AND (vz = zero))
+                      rotate.x := -PI
+                    TRUE
+                      SKIP
+
+              (vy = zero)
+                IF
+                  (vz > zero)
+                    rotate.x := (PI / two)
+                  (vz < zero)
+                    rotate.x := -(PI / two)
+                  TRUE
+                    rotate.x := zero
+
+            -- calculate angle to rotate about z-axis
+            IF
+              (vy <> zero)
+                SEQ
+                  hyp      := SQRT((vy * vy) + (vx * vx))
+                  rotate.z := ACOS(ABS(vy) / hyp)
+                  IF
+                    ((vy < zero) AND (vx > zero))
+                      rotate.z := rotate.z 
+                    ((vy > zero) AND (vx < zero))
+                      rotate.z := rotate.z - (PI / two)
+                    ((vy < zero) AND (vx < zero))
+                      rotate.z := -rotate.z
+                    TRUE
+                      SKIP
+
+              (vy = zero)
+                IF
+                  (vx > zero)
+                    rotate.z := (PI / two)
+                  (vx < zero)
+                    rotate.z := -(PI / two)
+                  TRUE
+                    rotate.z := zero
+
+            REAL32 tmp :
+            [70] REAL32 ftemp RETYPES temp :
+            SEQ
+              ftemp[o.kdR]        := operand[1]
+              ftemp[o.kdG]        := operand[2]
+              ftemp[o.kdB]        := operand[3]
+              ftemp[o.ks]         := operand[4]
+              ftemp[o.kg]         := operand[5]
+              ftemp[co.x]         := operand[6]
+              ftemp[co.y]         := operand[7]
+              ftemp[co.z]         := operand[8]
+              ftemp[co.grad]      := gradient
+              ftemp[co.height]    := height
+              ftemp[co.rot.sin.x] := SIN(rotate.x)
+              ftemp[co.rot.sin.z] := SIN(rotate.z)
+              ftemp[co.rot.cos.x] := COS(rotate.x)
+              ftemp[co.rot.cos.z] := COS(rotate.z)
+              ftemp[o.map]        := operand[13]
+              ftemp[o.xmitR]      := operand[14]
+              ftemp[o.xmitG]      := operand[15]
+              ftemp[o.xmitB]      := operand[16]
+              ftemp[o.power]      := operand[17]
+              ftemp[o.refix]      := operand[18]
+
+              -- bounding sphere
+              ftemp[bs.x]      := (operand[6] + operand[9])  / two
+              ftemp[bs.y]      := (operand[7] + operand[10]) / two
+              ftemp[bs.z]      := (operand[8] + operand[11]) / two
+              tmp              := distance(operand[6], operand[7],  operand[8],
+                                           operand[9], operand[10], operand[11]) / two
+              ftemp[bs.rad]    := SQRT((tmp * tmp) + (operand[12] * operand[12]))
+
+
+        --  ellipsoid
+
+        --  quadric
+        ((obj.comd = c.object) AND (obj.type = o.quadric))
+          SEQ
+            temp[o.type] := o.quadric
+            temp[o.attr] := attr.bits
+
+            [70] REAL32 ftemp RETYPES temp :
+            SEQ
+              ftemp[o.kdR]        := operand[1]
+              ftemp[o.kdG]        := operand[2]
+              ftemp[o.kdB]        := operand[3]
+              ftemp[o.ks]         := operand[4]
+              ftemp[o.kg]         := operand[5]
+              ftemp[qu.x]         := operand[6]
+              ftemp[qu.y]         := operand[7]
+              ftemp[qu.z]         := operand[8]
+              ftemp[qu.a]         := operand[9]
+              ftemp[qu.b]         := operand[10]
+              ftemp[qu.c]         := operand[11]
+              ftemp[qu.d]         := operand[12]
+              ftemp[qu.e]         := operand[13]
+              ftemp[qu.f]         := operand[14]
+              ftemp[qu.g]         := operand[15]
+              ftemp[qu.h]         := operand[16]
+              ftemp[qu.i]         := operand[17]
+              ftemp[qu.j]         := operand[18]
+              ftemp[o.map]        := operand[19]
+              ftemp[o.xmitR]      := operand[20]
+              ftemp[o.xmitG]      := operand[21]
+              ftemp[o.xmitB]      := operand[22]
+              ftemp[o.power]      := operand[23]
+              ftemp[o.refix]      := operand[24]
+
+              -- bounding sphere
+              ftemp[bs.x]      := operand[6]
+              ftemp[bs.y]      := operand[7]
+              ftemp[bs.z]      := operand[8]
+
+              -- radius
+              VAL zero IS 0.0(REAL32) :
+              VAL two  IS 2.0(REAL32) :
+              VAL four IS 4.0(REAL32) :
+              VAL a IS operand[9]  :
+              VAL d IS operand[12] :
+              VAL e IS operand[13] :
+              VAL g IS operand[15] :
+              VAL h IS operand[16] :
+              VAL i IS operand[17] :
+              VAL j IS operand[18] :
+              REAL32 det :
+              REAL32 maxx, maxy, maxz :
+              SEQ
+                det := (d*d) - (four * (a * j))
+                IF
+                  (det >= zero)
+                    SEQ
+                      det := SQRT(det)
+                      -- each root will be one side of the quadric, should be symmetric
+                      -- so only need to calculate one root
+                      maxx := ABS(((-d) - det) / (two * a))
+                  TRUE
+                    -- error in finding max x for bounding volume
+                    STOP
+                det := (g*g) - (four * (e * j))
+                IF
+                  (det >= zero)
+                    SEQ
+                      det := SQRT(det)
+                      maxy := ABS(((-g) - det) / (two * e))
+                  TRUE
+                    -- error in finding max y for bounding volume
+                    STOP
+
+                det := (i*i) - (four * (h * j))
+                IF
+                  (det >= zero)
+                    SEQ
+                      det := SQRT(det)
+                      maxz := ABS(((-i) - det) / (two * h))
+                  TRUE
+                    -- error in finding max z for bounding volume
+                    STOP
+
+                ftemp[bs.rad] := SQRT(((maxx * maxx) + (maxy * maxy)) + (maxz * maxz))
+
+        --  light
+        (obj.comd = c.light)
+          SEQ
+            [70] REAL32 ftemp RETYPES temp :
+            SEQ
+              ftemp[ l.ir ] := operand[1]
+              ftemp[ l.ig ] := operand[2]
+              ftemp[ l.ib ] := operand[3]
+              ftemp[ l.dx ] := operand[4]
+              ftemp[ l.dy ] := operand[5]
+              ftemp[ l.dz ] := operand[6]
+
+        --  run data
+        (obj.comd = c.runData)
+          SEQ
+            [3] REAL32 ambient RETYPES [ runData FROM 0 FOR 3 ] :
+
+            renderingMode IS runData [3] :
+            runPatchSize  IS runData [4] :
+            scaleFactor   IS runData [5] :
+
+            [3] REAL32 screenOrg RETYPES [ runData FROM  6 FOR 3 ] :
+            [3] REAL32 screendX  RETYPES [ runData FROM  9 FOR 3 ] :
+            [3] REAL32 screendY  RETYPES [ runData FROM 12 FOR 3 ] :
+            [3] REAL32 pinhole   RETYPES [ runData FROM 15 FOR 3 ] :
+
+            SEQ
+
+              ambient[0] := operand[1]
+              ambient[1] := operand[2]
+              ambient[2] := operand[3]
+              screenOrg[0] := operand[4]
+              screenOrg[1] := operand[5]
+              screenOrg[2] := operand[6]
+              screendX[0] := operand[7]
+              screendX[1] := operand[8]
+              screendX[2] := operand[9]
+              screendY[0] := operand[10]
+              screendY[1] := operand[11]
+              screendY[2] := operand[12]
+              pinhole[0] := operand[13]
+              pinhole[1] := operand[14]
+              pinhole[2] := operand[15]
+              scaleFactor := sfactor
+              runPatchSize := patchsize
+              renderingMode := rend.mode
+            obj.size := 20
+            obj.comd := c.runData
+
+        --***********************************************************
+        --       texture map descriptor
+
+        (obj.comd = c.texture)
+          SEQ
+            [70] REAL32 ftemp RETYPES temp :
+            SEQ
+              ftemp[ tex.index  ]   := operand[1]
+              ftemp[ tex.method ]   := operand[2]
+              ftemp[ tex.image  ]   := operand[3]
+              ftemp[ tex.cx ]       := operand[4]
+              ftemp[ tex.cy ]       := operand[5]
+              ftemp[ tex.cz ]       := operand[6]
+              ftemp[ tex.rx ]       := DegToRad(operand[7])
+              ftemp[ tex.ry ]       := DegToRad(operand[8])
+              ftemp[ tex.rz ]       := DegToRad(operand[9])
+              ftemp[ tex.size ]     := operand[10]
+              ftemp[ tex.special ]  := operand[11]
+            obj.size := texture.size
+            obj.comd := c.texture
+
+        --************************************************************
+
+        --  dubious object
+        TRUE
+          legal := FALSE
+  TRUE
+    SKIP

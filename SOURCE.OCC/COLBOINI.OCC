@@ -1,0 +1,100 @@
+--{F ColourBoardInitialise
+PROC CBinitialise (CHAN OF ANY in, out)
+
+  --{  declaration
+  CHAN OF ANY event         :
+  
+  BOOL  first :
+  BYTE  reset:
+  BYTE  crtc.addr, crtc.reg:
+  BYTE  ch:
+  INT   clut.wr, clut.rd, clut.data, clut.mask:
+  INT   addr.ff, addr    :
+  INT   loop, number, row   :
+  [16]BYTE data   :
+  --}
+
+  --{  Placement
+  PLACE  event     AT #08       :
+  PLACE  reset     AT #1000000  :
+  PLACE  clut.wr   AT #1000004  :
+  PLACE  clut.rd   AT #1000007  :
+  PLACE  clut.data AT #1000005  :
+  PLACE  clut.mask AT #1000006  :
+  PLACE  addr.ff   AT #1000008  :
+  PLACE  crtc.addr AT #100000C  :
+  PLACE  crtc.reg  AT #100000D  :
+  --}
+
+  SEQ
+    reset:= BYTE 0
+    first := FALSE
+
+    --{  initialise the array
+    data[0] := BYTE 219
+    data[1] := BYTE 176
+    data[2] := BYTE 180
+    data[3] := BYTE #5F
+    data[4] := BYTE 66
+    data[5] := BYTE 0
+    data[6] := BYTE 63
+    data[7] := BYTE 64
+    data[8] := BYTE 129
+    data[9] := BYTE 3
+    data[10] := BYTE 0
+    data[11] := BYTE 0
+    data[12] := BYTE 0
+    data[13] := BYTE 0
+    data[14] := BYTE 0
+    data[15] := BYTE 0
+    --}
+
+    --{  write crtc
+    SEQ loop = 0 FOR 16
+      SEQ
+        crtc.addr := BYTE loop
+        crtc.reg  := data[loop]
+    crtc.addr := BYTE 18
+    crtc.reg  := BYTE 0
+    crtc.addr := BYTE 19
+    crtc.reg  := BYTE 0
+    --}
+
+    reset := BYTE 1
+
+    --{  initialise the CLUT
+    clut.wr:= 0
+    SEQ loop = 0 FOR 256
+      SEQ
+        clut.data:= (loop REM 8)*9
+        clut.data:= ((loop / 8) REM 8)*9
+        clut.data:= (loop / 64)*21
+        --{  COMMENT mono
+        --{  mono
+        --clut.data:= loop
+        --clut.data:= loop
+        --clut.data:= loop
+        --}
+        --}
+    --}
+
+    --{  update the address f/f
+    addr := 0
+    clut.mask := $FF
+    reset := BYTE 0
+    PRI PAR
+      --{  update address
+      WHILE TRUE
+        SEQ
+          SEQ lp = 0 FOR 252
+            SEQ
+              addr.ff := addr
+              event ? ch
+              addr := addr + 2
+          addr := (addr + 1) REM 2
+      --}
+      SKIP
+    --}
+
+:
+--}

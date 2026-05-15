@@ -1,0 +1,117 @@
+--**************************************************************
+
+--  copyright
+--  Multi transputer ray-tracer 
+--
+--  Author              Phil Atkin 
+--  T-rack adaptation   Alan Murta
+--  Further adaptation  Jonathan Radford
+-- 
+--  Copyright Inmos Limited 1986 
+--            PSF/MU        1988
+--  
+
+--**************************************************************
+
+#INCLUDE "hardware.inc"
+#USE "GfxInterface.c4h"
+#USE "RayTrace.c8u"
+#USE "LastRayTrace.c8u"
+#USE "ColBoControl.c8h"
+#USE "ColBoInit.c4h"
+#USE "Monitoring.c4h"
+
+--**************************************************************
+
+
+PLACED PAR
+  
+
+  --{  graphics interface       (T4)
+  PROCESSOR -1 T4 -- Tadpole Transputer
+ 
+    PLACE forwarddata[0] AT link3out :
+    PLACE backdata[0]    AT link3in  :
+    PLACE tad.to.last    AT link2out :
+    PLACE last.to.tad    AT link2in  :
+    PLACE tad.to.sun     AT link0out :
+    PLACE sun.to.tad     AT link0in  :
+    PLACE tad.to.con     AT link1out :
+    PLACE con.to.tad     AT link1in  :
+ 
+    gfxInterface ( tad.to.sun,     sun.to.tad,
+                   forwarddata[0], backdata[0],
+                   tad.to.last,    last.to.tad,
+                   tad.to.con,     con.to.tad,
+                   patchtype                   )
+ 
+  --}  
+
+
+  --{  ray tracing              (T8)
+  --{  main pipeline
+  PLACED PAR pos = 1 FOR (processors - 1)
+    PROCESSOR (pos - 1) T8 
+
+      PLACE forwarddata   [pos - 1] AT link0in  :
+      PLACE backdata      [pos - 1] AT link0out :
+      PLACE backdata      [pos    ] AT link1in  :
+      PLACE forwarddata   [pos    ] AT link1out :
+
+      rayTrace ( forwarddata   [pos - 1], backdata   [pos - 1],
+                 backdata   [pos    ],    forwarddata   [pos    ],
+                 pos, monitoring.off, patchtype )
+  --}  
+  --{  last processor
+  PROCESSOR (processors - 1) T8
+
+    PLACE forwarddata   [processors - 1] AT link0in  :
+    PLACE backdata      [processors - 1] AT link0out :
+    PLACE tad.to.last                    AT link1in  :
+    PLACE last.to.tad                    AT link1out :
+    PLACE CB.to.rack                     AT link3in  :
+    PLACE rack.to.CB                     AT link3out :
+    PLACE CBinit.to.rack                 AT link2in  :
+    PLACE rack.to.CBinit                 AT link2out :
+
+    LrayTrace ( forwarddata   [processors - 1],
+                backdata      [processors - 1],
+                tad.to.last, last.to.tad,
+                CB.to.rack, rack.to.CB,
+                CBinit.to.rack, rack.to.CBinit,
+                processors, monitoring.off, patchtype )
+
+  --}  
+  --}   
+
+
+
+  --{  colour board controller  (T8)
+  PROCESSOR CBconprocess T8
+ 
+    PLACE rack.to.CB AT link2in  :
+    PLACE CB.to.rack AT link2out :
+ 
+    CBcontrol( rack.to.CB, CB.to.rack, patchtype )
+  --}  
+
+
+  --{  colour board initialise  (T4)
+  PROCESSOR CBinitprocess T4
+ 
+    PLACE rack.to.CBinit AT link0in  :
+    PLACE CBinit.to.rack AT link0out :
+ 
+    CBinitialise( rack.to.CBinit, CBinit.to.rack )
+  --} 
+
+
+
+  --{  monitoring               (T4)
+  PROCESSOR -2 T4
+    PLACE con.to.tad  AT link0out :
+    PLACE tad.to.con  AT link0in  :
+ 
+    monitor ( con.to.tad, tad.to.con )
+  --}  
+

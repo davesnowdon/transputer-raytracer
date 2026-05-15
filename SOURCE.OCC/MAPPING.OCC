@@ -1,0 +1,1945 @@
+--**************************************************************************
+--*                                                                        *                                                                        *
+--*            Pattern Mapping Module                                      *  
+--*                                                                        *
+--*            Gary P Churchouse 1989/90                                   * 
+--*                                                                        *
+--*          Mapping achieved using the algorithm proposed by              *
+--*          Bier & Sloan ( 1986 ) in  Two Part Texture Mapping            * 
+--*          IEEE Computer Graphics & Applications, 6 (9) , Pages 40 - 53  *
+--*                                                                        *
+--*          3D mappings from Three Dimensional Computer Graphics          *
+--*          A Watt ( Addison Wesley 1989) Pages 234-235                   *
+--*          Noise function based on Pages 262-263                         *
+--*          Supersampling based on Pages 273-275                          *
+--*                                                                        *
+--**************************************************************************
+
+
+-- array indices
+
+VAL x IS 0:
+VAL y IS 1:
+VAL z IS 2:
+
+-- constant definitions
+
+VAL pi      IS 3.141592653589793(REAL32):
+VAL half.pi IS pi / 2.0(REAL32):
+
+VAL zero    IS 0.0(REAL32):
+VAL half    IS 0.5(REAL32):
+VAL one     IS 1.0(REAL32):
+VAL two     IS 2.0(REAL32):
+VAL three   IS 3.0(REAL32):
+VAL four    IS 4.0(REAL32):
+VAL five    IS 5.0(REAL32):
+VAL six     IS 6.0(REAL32):
+VAL seven   IS 7.0(REAL32):
+VAL eight   IS 8.0(REAL32):
+VAL nine    IS 9.0(REAL32):
+VAL ten     IS 10.0(REAL32):
+VAL seventeen IS 17.0(REAL32):
+
+----------------------------------------------------------------------------
+
+-- ** inbuilt pattern identifiers **
+
+-- user patterns use diffuse colours as modifiers
+
+VAL default.pattern       IS  0.0(REAL32):
+VAL chess.pattern         IS -1.0(REAL32):
+VAL hstripes.pattern      IS -2.0(REAL32):
+VAL vstripes.pattern      IS -3.0(REAL32):
+VAL diagonal.pattern      IS -4.0(REAL32):
+VAL half.pattern          IS -5.0(REAL32):
+VAL brick.pattern         IS -6.0(REAL32):
+VAL wood.pattern          IS -7.0(REAL32):
+VAL marble.pattern        IS -8.0(REAL32):
+VAL noise.pattern         IS -9.0(REAL32):
+VAL union.jack            IS -10.0(REAL32):
+VAL user.chess.pattern    IS -11.0(REAL32):
+VAL user.hstripes.pattern IS -12.0(REAL32):
+VAL user.vstripes.pattern IS -13.0(REAL32):
+VAL user.diagonal.pattern IS -14.0(REAL32):
+VAL user.half.pattern     IS -15.0(REAL32):
+VAL user.brick.pattern    IS -16.0(REAL32):
+VAL user.wood.pattern     IS -17.0(REAL32):
+VAL user.marble.pattern   IS -18.0(REAL32):
+VAL user.noise.pattern    IS -19.0(REAL32):
+
+----------------------------------------------------------------------------
+
+-- ** mapping types **
+
+-- intermediate surface centroid mappings
+
+VAL sphere.centroid  IS  1.0(REAL32):
+VAL cube.centroid    IS  2.0(REAL32):
+VAL plane.centroid   IS  3.0(REAL32):
+
+-- object normal mappings
+
+VAL sphere.object.normal IS 4.0(REAL32):
+VAL cube.object.normal   IS 5.0(REAL32):
+VAL plane.object.normal  IS 6.0(REAL32):
+
+-- intermediate surface normal mappings
+
+VAL cylinder.IS.normal   IS 7.0(REAL32):     -- shrinkwrap
+VAL cube.IS.normal       IS 8.0(REAL32):
+VAL plane.IS.normal      IS 9.0(REAL32):
+
+-- incident ray reflected off object mappings ( environment mapping )
+
+VAL sphere.object.reflect IS 10.0(REAL32):
+VAL cube.object.reflect   IS 11.0(REAL32):
+VAL plane.object.reflect  IS 12.0(REAL32):
+
+----------------------------------------------------------------------------
+
+-- pattern dimensions
+
+VAL pattern.height     IS 1000000.0(REAL32):
+VAL pattern.width      IS 1000000.0(REAL32):
+VAL pattern.width.int  IS INT ROUND ( pattern.width ):
+VAL pattern.height.int IS INT ROUND ( pattern.height ):
+
+-- internal pattern dimensions
+
+VAL squaresize   IS pattern.width.int / 10:     -- chess board square size
+VAL stripesize   IS pattern.width.int / 10:     -- stripe widths
+VAL diagonalsize IS pattern.width.int / 10:     -- diagonal stripe width   
+
+VAL brick.height IS INT ROUND(0.04(REAL32) * pattern.height): -- brick pattern 
+VAL brick.width  IS INT ROUND(0.09(REAL32) * pattern.height): -- dimensions
+VAL mortar.width IS INT ROUND(0.01(REAL32) * pattern.height):
+
+                                                -- union jack pattern is square 
+VAL half.jack.size  IS  pattern.width.int  / 2 : 
+VAL jack.grid       IS  half.jack.size / 50 :   -- jack is formed on a grid
+-- 
+
+VAL max.noise    IS 32:                 -- 3d noise array size
+
+--
+----------------------------------------------------------------------------
+
+-- Wood light and dark grain definitions
+
+VAL red.light   IS 0.99(REAL32):
+VAL green.light IS 0.75(REAL32):
+VAL blue.light  IS 0.35(REAL32):
+VAL red.dark    IS 0.75(REAL32):
+VAL green.dark  IS 0.6(REAL32):
+VAL blue.dark   IS 0.15(REAL32):
+
+-- Marble colour definition
+
+VAL marble.red   IS 0.9(REAL32):    
+VAL marble.green IS 0.8(REAL32):     
+VAL marble.blue  IS 0.6(REAL32):
+
+--**************************************************************************
+          
+-- Obtain colour of point in a user image
+
+REAL32, REAL32, REAL32 FUNCTION image( VAL INT image.id , 
+                                       image.x, image.y )
+  REAL32 red, green, blue :
+  VALOF
+    INT color , bit: 
+    INT pointer:
+    VAL image.start IS image.info[image.id][i.start]:
+                                        -- start of requested image in store
+    VAL height IS image.info[image.id][i.height]:
+    VAL width  IS image.info[image.id][i.width ]:
+    VAL depth  IS image.info[image.id][i.depth ]:
+                                        -- image dimensions
+    SEQ
+      pointer := ( image.y * width ) + image.x 
+                                        -- byte to access in current image
+      IF
+        --
+        -- black & white image
+        --
+        depth = 1                       
+          SEQ
+            pointer := pointer /8       -- 8 pixels per byte 
+                                        -- so divide pointer by 8
+            color :=INT ( image[ pointer + image.start ] )
+                                        -- get pixels from image
+            bit := 1 << ( 7 - ( image.x REM 8 ))
+                                        -- which bit do we want        
+            color := color /\ bit       -- mask it off
+
+            IF 
+              color = 0                 -- white
+                red, green, blue := one, one, one
+              TRUE                      -- black
+                red, green, blue := zero, zero, zero
+        --
+        -- 8 bit per pixel colour
+        --
+        depth = 8
+          SEQ                           
+ 
+            color := (INT ( image [ pointer + image.start] )) + i.colours
+                                        -- get colour of pixel and
+                                        -- index into pallette 
+            red   := (REAL32 ROUND ( image.info[image.id][ color ] ))/256.0(REAL32)
+            green := (REAL32 ROUND ( image.info[image.id][ color + 256 ] ))/256.0(REAL32)
+            blue  := (REAL32 ROUND ( image.info[image.id][ color + 512 ] ))/256.0(REAL32)
+                                        -- get pallette values for this colour 
+        --
+        -- unsupported depth
+        --       
+        TRUE                                    
+          red, green, blue := zero, zero, zero  -- set to black
+
+    RESULT red, green, blue 
+:
+
+----------------------------------------------------------------------------
+ 
+-- interpolate values in matrix ac from a by x,y
+--                              bd 
+
+REAL32 FUNCTION interpolate( VAL REAL32 a, b, c, d , x, y )
+  REAL32 i.value:
+  VALOF
+    REAL32 ab, cd :
+    SEQ
+      ab := ( y * a ) + ( ( one - y ) * b )
+      cd := ( y * c ) + ( ( one - y ) * d )
+      i.value := ( x * ab ) + ( ( one - x ) * cd ) 
+    RESULT i.value 
+:       
+
+----------------------------------------------------------------------------
+
+-- antialias current coordinate by interpolating points
+-- around it
+
+REAL32, REAL32, REAL32 FUNCTION antialias( VAL INT image.id , 
+                                           VAL REAL32  x , y )
+  REAL32 red, green, blue :
+  VALOF
+    REAL32 frac.x, frac.y :
+    INT    int.x, int.y :
+
+    REAL32 red.a,   red.b,   red.c,   red.d :
+    REAL32 green.a, green.b, green.c, green.d :
+    REAL32 blue.a,  blue.b,  blue.c,  blue.d :   
+
+    SEQ
+      int.x  := INT TRUNC(x)
+      int.y  := INT TRUNC(y)
+      frac.x := x - ( REAL32 ROUND ( int.x ))
+      frac.y := y - ( REAL32 ROUND ( int.y ))
+
+      red.a, green.a, blue.a := image (  image.id, int.x,   int.y   )
+      red.b, green.b, blue.b := image (  image.id, int.x,   int.y+1 )
+      red.c, green.c, blue.c := image (  image.id, int.x+1, int.y   )  
+      red.d, green.d, blue.d := image (  image.id, int.x+1, int.y+1 )
+
+      red  := interpolate( red.a ,  red.b,   red.c,   red.d ,  frac.x, frac.y )
+      green:= interpolate( green.a, green.b, green.c, green.d, frac.x, frac.y )
+      blue := interpolate( blue.a,  blue.b,  blue.c,  blue.d,  frac.x, frac.y )      
+
+    RESULT red, green, blue
+:
+
+----------------------------------------------------------------------------
+
+-- antialiasing by 9 point supersampling 
+
+REAL32, REAL32, REAL32 FUNCTION sample9( VAL INT image.id , 
+                                         VAL INT  x , y )
+  REAL32 red, green, blue :
+  VALOF
+    [3][3]REAL32 coeffs :
+    REAL32 r,g,b: 
+
+    VAL c1 IS 0.0625(REAL32):
+    VAL c2 IS 0.125(REAL32):
+    VAL c3 IS 0.25(REAL32): 
+    SEQ
+      coeffs[0] := [ c1, c2, c1 ]
+      coeffs[1] := [ c2, c3, c2 ]
+      coeffs[2] := [ c1, c2, c1 ]
+                                        -- Bartlett window for 9 points
+      red, green, blue := zero, zero, zero
+  
+      SEQ index.x = -1 FOR 3
+        SEQ index.y = -1 FOR 3
+          VAL coeff IS coeffs[ index.y+1 ][ index.x+1 ]: 
+          SEQ
+            r, g, b := image( image.id, (x + index.x), (y + index.y) )
+            red   := red   + ( r * coeff )     
+            green := green + ( g * coeff )
+            blue  := blue  + ( b * coeff )                              
+                                        -- sum components
+    RESULT red, green, blue
+:
+
+----------------------------------------------------------------------------
+
+-- antialiasing by 25 point supersampling
+
+REAL32, REAL32, REAL32 FUNCTION sample25( VAL INT image.id , 
+                                          VAL INT  x , y )
+  REAL32 red, green, blue :
+  VALOF
+    [5][5]REAL32 coeffs:
+    REAL32 r,g,b:
+    
+    VAL c1 IS one/81.0(REAL32):
+    VAL c2 IS two*c1:
+    VAL c3 IS three*c1:
+    VAL c4 IS four*c1:
+    VAL c6 IS six*c1:
+    VAL c9 IS nine*c1:     
+
+    SEQ
+      coeffs[0] := [ c1, c2, c3, c2, c1 ]
+      coeffs[1] := [ c2, c4, c6, c4, c2 ]
+      coeffs[2] := [ c3, c6, c9, c6, c3 ]
+      coeffs[3] := [ c2, c4, c6, c4, c2 ]
+      coeffs[4] := [ c1, c2, c3, c2, c1 ]
+                                        -- Bartlett window for 25 points
+      red, green, blue := zero, zero, zero
+  
+      SEQ index.x = -2 FOR 5
+        SEQ index.y = -2 FOR 5
+          VAL coeff IS coeffs[index.y+2][index.x+2]: 
+          SEQ
+            r, g, b := image( image.id, (x + index.x), (y+index.y) ) 
+            red   := red   + ( r * coeff )              
+            green := green + ( g * coeff )
+            blue  := blue  + ( b * coeff )                              
+                                        -- sum components
+    RESULT red, green, blue
+:
+
+----------------------------------------------------------------------------
+
+-- access user images
+
+REAL32, REAL32, REAL32 FUNCTION user.image( VAL INT image.id , 
+                                            pattern.x, pattern.y,
+                                            attributes            )
+  REAL32 red, green, blue :
+  VALOF
+    REAL32 image.x, image.y:
+  
+    VAL rel.pattern.x IS (REAL32 TRUNC ( pattern.x )) / pattern.width:
+    VAL rel.pattern.y IS (REAL32 TRUNC ( pattern.y )) / pattern.height:
+                                        -- relative coords
+    VAL height IS REAL32 ROUND ( image.info[image.id][i.height] ):
+    VAL width  IS REAL32 ROUND ( image.info[image.id][i.width ] ):
+
+    SEQ 
+      image.x :=  width  * rel.pattern.x 
+      image.y :=  height - ( height * rel.pattern.y )
+                                        -- calculate image coords
+                                        -- y origin at bottom
+                                        -- but image stored downward
+      IF
+        -- 
+        -- 25 point supersampling if in permitted screen area ( hH flags )
+        --
+        ((( attributes /\ a.tex.alias.2 ) <>0 ) AND
+         (( attributes /\ a.tex.alias.1 ) <>0 )) 
+          IF 
+            ((( image.y < ( height - two ) ) AND ( image.y > one )) AND 
+             (( image.x < ( width  - two ) ) AND ( image.x > one )))
+              red, green, blue := sample25( image.id, INT TRUNC (image.x) , INT TRUNC (image.y) )
+            TRUE
+              red, green, blue := image ( image.id , 
+                                          INT TRUNC ( image.x ),
+                                          INT TRUNC ( image.y ) )
+        -- 
+        -- interpolation if in permitted screen area ( h flag )
+        --     
+        (( attributes /\ a.tex.alias.1 ) <> 0 ) AND ( image.y < ( height - one ) )
+          red, green, blue := antialias( image.id , image.x , image.y )
+
+        --
+        -- nine point supersampling if in permitted screen area ( H flag )
+        --
+        ((( attributes /\ a.tex.alias.2 ) <>0 ) AND
+         ((( image.y < ( height - one ) ) AND ( image.y > zero )) AND 
+          (( image.x < ( width  - one ) ) AND ( image.x > zero ))))
+          red, green, blue := sample9( image.id, INT TRUNC (image.x) , INT TRUNC (image.y) )
+
+        --  
+        -- no antialiasing
+        -- 
+        TRUE
+          red, green, blue := image ( image.id , 
+                                      INT TRUNC ( image.x ),
+                                      INT TRUNC ( image.y ) )
+
+    RESULT red, green, blue 
+:    
+
+--**************************************************************************
+
+-- simulated black & white chessboard 
+ 
+REAL32 FUNCTION chess ( VAL INT x, y )
+  REAL32 colour:
+  VALOF
+    INT p,q:
+    SEQ
+      p:= x REM ( 2 * squaresize )
+      q:= y REM ( 2 * squaresize )
+
+      IF 
+        ( p >= squaresize ) AND ( q >= squaresize ) 
+          colour := 0.99(REAL32)                      -- white
+        ( p < squaresize ) AND ( q < squaresize )
+          colour := 0.99(REAL32)                      -- white
+        TRUE
+          colour := 0.00(REAL32)                      -- black
+
+    RESULT colour
+:
+
+--==========================================================================
+
+-- simulated vertical stripes 
+ 
+REAL32 FUNCTION vstripes ( VAL INT x )
+  REAL32 colour:
+  VALOF
+    INT p:
+    SEQ
+      p:= x REM ( 2 * stripesize )
+
+      IF 
+        p >= stripesize  
+          colour:=0.99(REAL32)              -- white
+        TRUE
+          colour:=0.00(REAL32)              -- black
+
+    RESULT colour
+:
+
+--==========================================================================
+
+-- simulated horizontal stripe 
+ 
+REAL32 FUNCTION hstripes ( VAL INT y )
+  REAL32 colour:
+  VALOF
+    INT p:
+    SEQ
+      p:= y REM ( 2 * stripesize )
+
+      IF 
+        p >= stripesize  
+          colour:=0.99(REAL32)
+        TRUE
+          colour:=0.00(REAL32)
+
+    RESULT colour
+:
+
+--==========================================================================
+
+-- simulated diagonal stripe 
+ 
+REAL32 FUNCTION diagonal ( VAL INT x, y )
+  REAL32 colour:
+  VALOF
+    INT p,q:
+    SEQ
+      p:= x REM ( 2 * diagonalsize )
+      q:= (y+p) REM ( 2 * diagonalsize )
+ 
+      IF 
+        q >= diagonalsize
+          colour:=0.99(REAL32)
+        TRUE
+          colour:=0.00(REAL32)
+
+    RESULT colour
+:
+
+--==========================================================================
+
+-- half black / half white image
+
+REAL32 FUNCTION half.bw( VAL INT x )
+  REAL32 colour:
+  VALOF
+    SEQ
+      IF 
+        x >= ( pattern.width.int / 2 )
+          colour:=0.99(REAL32)
+        TRUE
+          colour:=0.00(REAL32)
+
+    RESULT colour
+:
+
+--==========================================================================
+
+-- simulated red brick pattern 
+
+REAL32 FUNCTION bricks ( VAL INT x, y )
+  REAL32 colour:
+  VALOF
+    VAL brick        IS 1:
+    VAL mortar       IS 0:
+
+    VAL part.brick   IS ( brick.width /2 )- mortar.width :
+    VAL block.height IS ( mortar.width + brick.height ) * 2:
+    VAL block.width  IS  mortar.width  + brick.width:
+
+    -- block is size of two interleaved bricks + mortar
+     
+    INT p,q, surface:
+    SEQ
+      p:= x REM block.width
+      q:= y REM block.height
+ 
+      IF 
+        ( q < brick.height ) AND 
+        ( (p < part.brick) OR (p >= (part.brick + mortar.width) ))
+          surface:=brick
+
+        (( q >= (brick.height + mortar.width) )   AND 
+            ( q < (block.height-mortar.width) ) ) AND 
+            ( p< ( block.width-mortar.width) )
+          surface:=brick
+
+        TRUE
+          surface:=mortar
+
+      IF 
+        surface=brick
+          colour := zero
+        surface=mortar
+          colour := one
+
+    RESULT colour
+:
+
+--==========================================================================
+
+-- simulated union jack
+-- jack must be square for routine to work
+
+REAL32, REAL32, REAL32 FUNCTION jack( VAL INT x, y )
+  REAL32 red, green, blue :
+  VALOF
+    INT jx, jy:
+    SEQ
+
+      jx := x - half.jack.size          -- origin at flag centre
+      jy := y - half.jack.size
+
+      IF                                -- map all quarters onto 
+        jx < 0                          -- the qudrant in which 
+          jx := half.jack.size - x      -- coords are +ve with 
+        TRUE                            -- respect to centre
+          SKIP   
+
+      IF        
+        jy < 0
+          jy := half.jack.size - y
+        TRUE
+          SKIP   
+                                              
+      IF                                        
+        ( jx < (12 * jack.grid) ) OR ( jy < (12 * jack.grid) )   
+          red, green, blue := one, zero, zero   -- red george cross
+
+        ( jx < (15 * jack.grid) ) OR ( jy < (15 * jack.grid) )  
+          red, green, blue := one, one, one     -- white bit around it
+
+        ( jx >= jy )                  -- which side of 45 degree line are we on
+          SEQ
+            jy := jx - jy             -- distance from this line  
+            IF 
+              jy < (9 * jack.grid)              -- central red 
+                red, green, blue := one, zero, zero
+              jy < (12 * jack.grid)             -- surrounding white
+                red, green, blue := one, one, one
+              TRUE                              -- else blue  
+                red, green, blue := zero, zero, one
+        TRUE
+          SEQ                           -- other side of 45 degree line
+            jx := jy - jx               -- distance from line
+            IF 
+              jx <  (5 * jack.grid)
+                red, green, blue := one, zero, zero   -- central line  
+              jx <  (13 * jack.grid )
+                red, green, blue := one, one, one     -- surrounding white  
+              TRUE
+                red, green, blue := zero, zero, one   -- else blue  
+  
+    RESULT red, green, blue
+:        
+
+--==========================================================================
+
+-- 3d dimensional wood pattern mapping
+-- Algorithm in Three Dimensional computer graphics
+-- A WATT 1989  page 234
+
+-- this is independant of other mappings but not rotation
+ 
+REAL32, REAL32, REAL32 FUNCTION wood ( VAL [3]REAL32 relative, 
+                                       VAL REAL32 scale  )
+  REAL32 red, green, blue:
+  VALOF
+    REAL32 angle,                       -- angle of point around ring 
+           radius :                     -- radius of grain ring
+    INT grain:
+    VAL u IS relative[x]:
+    VAL v IS relative[y]:
+    VAL w IS relative[z]:
+
+    SEQ
+      radius:= SQRT ( ( u * u ) + ( w * w ) )
+   
+      IF
+        w = zero
+          angle:=(pi/two) 
+        TRUE
+          SEQ
+            angle := ATAN ( u / w )
+            IF                    -- put angle in range 0 - pi 
+              angle < zero 
+                angle := pi - angle
+              TRUE
+                SKIP
+            IF                    -- put angle in range 0 - 2 pi
+              u < zero
+                angle := angle + pi
+              TRUE
+                SKIP
+
+      radius := radius + 
+                ( two * 
+                ( SIN ( 20.0(REAL32) * angle )  + 
+                ( v / 150.0(REAL32) )         ) )
+      -- distort radius a bit
+ 
+      grain  := (INT ROUND ( radius )) REM (INT ROUND(60.0(REAL32) * scale))
+        
+      IF 
+        grain < (INT ROUND ( 40.0(REAL32) * scale ))
+          red, green, blue := red.light, green.light, blue.light
+        TRUE
+          red, green, blue := red.dark,  green.dark,  blue.dark
+      
+      -- scale affects grain size
+       
+    RESULT red, green, blue
+:
+
+--==========================================================================
+
+-- Marble pattern generator ( from book by A WATT )
+
+-- Functional simulation of a 3d array of random numbers
+-- uses own number generator to ensure consistency across transputers 
+
+REAL32 FUNCTION noise.table ( VAL INT x, y, z )
+  REAL32 noise.value:
+  VALOF
+    INT r:
+    INT mx, my, mz:
+    INT seed :
+    VAL max IS 32767.0(REAL32) :        -- max table entry
+    VAL table.size IS max.noise :       -- array size  
+    SEQ
+      mx := x REM max.noise
+      my := y REM max.noise
+      mz := z REM max.noise             -- wrapping at edges
+
+      seed := ((( mz * table.size ) + my ) * table.size ) + mx  
+                                        -- get seed from index
+      -- calculate a pseudo random number using seed
+      IF
+        seed = 0
+          r := #1357
+        TRUE
+          SEQ
+            r := seed
+            --  cycle shift reg 16 times
+            SEQ bit = 0 FOR 16
+              r := (r >> 1) \/
+                   ( (((r /\ 1)             ><
+                      ((r /\ 4) >> 2))      ><
+                     (((r /\ #800) >> 11)   ><
+                     ((r /\ #8000) >> 15))) << 15)
+
+      r := r /\ #7FFF                   -- mask off irrelevent bits
+      noise.value := (REAL32 ROUND (r)) / max 
+                                        -- calculate number as a fraction
+    RESULT noise.value
+:
+
+-- function to return the fractional part of a number 
+
+REAL32 FUNCTION frac( VAL REAL32 number )
+  REAL32 fraction:
+  INT integer:
+  VALOF
+    SEQ
+      integer  := INT TRUNC ( number )
+      fraction := number - ( REAL32 TRUNC ( integer ))
+    RESULT fraction
+:
+ 
+-- calculate noise at any point using interpolation
+
+REAL32 FUNCTION noise ( VAL REAL32 x.in, y.in, z.in )
+  REAL32 number:
+  VALOF
+    REAL32 rx,ry,rz:    
+    INT ix, iy, iz:
+    REAL32 ox, oy, oz:
+    REAL32 n00, n01, n10, n11, n0, n1, n:
+    SEQ
+      rx := ABS ( x.in + 100.0(REAL32) )        -- make sure positive
+      ry := ABS ( y.in + 100.0(REAL32) )        -- offset a bit so 
+      rz := ABS ( z.in + 100.0(REAL32) )        -- pattern not as boring
+      ix := ( INT TRUNC ( rx )) REM max.noise
+      iy := ( INT TRUNC ( ry )) REM max.noise
+      iz := ( INT TRUNC ( rz )) REM max.noise
+      ox := frac( rx )
+      oy := frac( ry )
+      oz := frac( rz )
+ 
+      n  := noise.table( ix, iy, iz )
+      n00:= n + ( ox * ( noise.table( (ix+1), iy, iz ) - n ) ) 
+
+      n  := noise.table( ix, iy, (iz+1) )
+      n01:= n + ( ox * ( noise.table( (ix+1), iy, (iz+1)  ) - n ) ) 
+
+      n  := noise.table( ix, (iy+1), iz )
+      n10:= n + ( ox * ( noise.table( (ix+1), (iy+1), iz ) - n ) ) 
+
+      n  := noise.table( ix , (iy+1), (iz+1) )
+      n11:= n + ( ox * ( noise.table( (ix+1), (iy+1), (iz+1) ) - n ) ) 
+        
+      n0 := n00 + ( oy * ( n10 - n00 ))
+      n1 := n01 + ( oy * ( n11 - n01 ))
+    
+      number :=  n0 + ( oz * ( n1 - n0 ))
+
+    RESULT number
+:
+  
+-- marble function
+
+REAL32, REAL32, REAL32 FUNCTION marble ( VAL [3]REAL32 relative ,
+                                         VAL REAL32 width ,
+                                         VAL REAL32 scale ) 
+  REAL32 red, green, blue:
+  VALOF
+    REAL32 d: 
+    INT dd:
+    REAL32 intensity:                   -- marble intensity at point
+    VAL u IS relative[x] * scale:       -- scale coords
+    VAL v IS relative[y] * scale:
+    VAL w IS relative[z] * scale:
+
+    SEQ
+      d := ( ( ABS(u) ) * width ) + 
+             ( 7.0(REAL32) * noise( u/100.0(REAL32), 
+                                    v/200.0(REAL32), 
+                                    w/200.0(REAL32) ) )
+
+      dd := ( INT TRUNC ( d )) REM 17
+                        -- find what part of pattern we are in,
+                        -- pattern repeats every 17
+      IF
+        dd < 4                          -- light region
+          intensity := 0.7(REAL32)+
+                       ( 0.2(REAL32) * noise( u/70.0(REAL32), 
+                                              v/50.0(REAL32), 
+                                              w/50.0(REAL32) ) )
+
+        ( dd < 9 ) OR ( dd >= 12 )      -- grey regions
+          VAL int.d IS INT TRUNC ( d / seventeen ):
+          VAL float.d IS REAL32 TRUNC ( int.d ):                
+          SEQ
+            d := ABS( ( d - ( seventeen*float.d ))-10.5(REAL32) )* 0.1538462(REAL32) 
+            intensity := ( 0.4(REAL32) +
+                         ( 0.3(REAL32) * d )) + 
+                         ( 0.2(REAL32) * noise( u/100.0(REAL32), 
+                                                v/100.0(REAL32), 
+                                                w/100.0(REAL32) ) )
+
+        TRUE                            -- dark region
+          intensity := 0.2(REAL32)+ 
+                     ( 0.2(REAL32)* noise( u/100.0(REAL32), v/100.0(REAL32), w/100.0(REAL32) ) )
+
+
+      red   := marble.red   * intensity      
+      green := marble.green * intensity      
+      blue  := marble.blue  * intensity           
+                                        -- calculate colours
+    RESULT red, green, blue
+:
+
+--**************************************************************************
+
+-- find coordinates on image of point from intermediate surface
+-- coordinates
+
+--==========================================================================
+
+-- transform coordiantes from plane to pattern applying scale
+-- mapping centre at plane centre
+
+INT, INT FUNCTION plane.to.pattern ( VAL [3]REAL32 relative, 
+                                     VAL REAL32 scale )
+  INT pattern.x, pattern.y:
+  VALOF
+    VAL half.width  IS half * pattern.width :
+    VAL half.height IS half * pattern.height :        
+    SEQ
+      pattern.x := INT ROUND (( relative[x]  * scale ) + half.width )
+      pattern.y := INT ROUND (( relative[y]  * scale ) + half.height ) 
+
+      -- plane centre translated to pattern centre
+    RESULT pattern.x, pattern.y
+:
+
+--==========================================================================
+
+-- transform coordinates from cube to pattern applying scale
+-- mapping centre at sphere centre
+
+INT, INT FUNCTION cube.to.pattern ( VAL [3]REAL32 coords, 
+                                    VAL REAL32 size,
+                                    VAL REAL32 scale )
+  INT pattern.x, pattern.y:
+  VALOF
+    [3]REAL32 relative:
+    REAL32 start.x, start.y :
+    VAL width       IS pattern.width  / three:
+    VAL height      IS half * pattern.height :
+    VAL half.width  IS half * width  :
+    VAL half.height IS half * height :       
+    SEQ
+
+      -- pattern divided into six equal areas of size width by height
+
+      --     +--------+--------+--------+
+      --     |        |        |        |
+      --     |  right |   top  |  front |
+      --     |  x = s |  y = s |  z = s |
+      --     +--------+--------+--------+
+      --     |        |        |        | 
+      --     |  left  | bottom |  back  |
+      --     | x = -s | y = -s | z = -s |
+      --     +--------+--------+--------+
+      
+      --   the labels represent the face of a cube that the area
+      --   is mapped onto 
+      --   If the cube has side 2s then the right side
+      --   has equation x=s etc.( shown )
+
+      --   we test the coordinates of the point to establish which
+      --   side it is on 
+
+      --   When a point is identified as being on one of these areas
+      --   we use the other coordinates to index into the area
+      --   eg if on plane x = s then use y & z to index
+
+      relative[x] := coords[x]
+      relative[y] := coords[y]
+      relative[z] := coords[z]
+    
+      IF
+        relative[x] = size                  -- right
+          SEQ
+            start.x, start.y := zero, zero  -- area start coords
+            relative[x] := relative[z]      -- use z to index
+
+        relative[x] = (-size)               -- left
+          SEQ
+            start.x, start.y := zero, height
+            relative[x] := relative[z]    
+
+        relative[y] = size                  -- top
+          SEQ
+            start.x, start.y := width, zero
+            relative[y] := relative[z]
+
+        relative[y] = (-size)               -- bottom
+          SEQ
+            start.x, start.y := width , height
+            relative[y] := relative[z]
+
+        relative[z] = size                  -- front
+          SEQ
+            start.x, start.y := ( two * width ) , zero
+
+        TRUE                                -- back & default
+          SEQ
+            start.x, start.y := ( two * width ) , height
+
+      relative[x]:= ( relative[x] / size ) * half.width
+      relative[y]:= ( relative[y] / size ) * half.height   
+
+      pattern.x := INT ROUND (( relative[x] * scale ) + 
+                              ( half.width  + start.x )) 
+      pattern.y := INT ROUND (( relative[y] * scale ) + 
+                              ( half.height  + start.y ))
+
+      -- index into the area given by start.x , start.y 
+      -- mapping centre is centre of this area 
+
+    RESULT pattern.x, pattern.y
+:
+
+--==========================================================================
+
+-- transform coordinates from sphere to pattern applying scale
+-- mapping centre at sphere centre
+
+INT,INT  FUNCTION sphere.to.pattern ( VAL [3]REAL32 relative , 
+                                      VAL REAL32 scale) 
+                                                         
+  INT pattern.x, pattern.y:
+  VALOF
+    REAL32 alpha, beta :
+    REAL32 radius.xyz, radius.xz :
+    SEQ
+
+      radius.xyz := SQRT( (( relative[x]*relative[x] )  +
+                           ( relative[y]*relative[y] )) +
+                           ( relative[z]*relative[z] )  )
+
+      -- radius of sphere
+
+      radius.xz  := SQRT(  ( relative[x]*relative[x] ) +
+                           ( relative[z]*relative[z] ) ) 
+
+      -- radius of circle at current y that makes up sphere
+
+      IF                    -- check for either radius being 0
+        radius.xyz = zero   -- and put it to a sensible value if so
+          SEQ 
+            radius.xyz := one
+            radius.xz  := one
+        radius.xz = zero
+          radius.xz := one
+        TRUE
+          SKIP
+     
+
+      alpha := ACOS ( (-relative[y]) / radius.xyz ) 
+      beta  := ACOS ( (-relative[x]) / radius.xz  )
+                                -- calculate angles
+
+      beta  := (( beta - pi ) * scale ) + pi
+      alpha := (( alpha - half.pi ) * scale ) + half.pi 
+          
+      pattern.y := INT ROUND ( pattern.height * (alpha / pi ) ) 
+      pattern.x := INT ROUND ( ( half * pattern.width ) * ( beta / pi ) )
+
+      -- y coord on pattern is distance of point on surface of sphere 
+      -- from sphere base
+      -- x coord is distance of point from left side along surface 
+      -- progressing clockwise ( from above )
+
+      -- x coord is modified by relative[z] to account for the sphere back
+ 
+      IF                      -- positive z is on sphere back
+        relative[z] > zero 
+          pattern.x := pattern.width.int - pattern.x
+        TRUE
+          SKIP
+  
+    RESULT pattern.x , pattern.y 
+:
+
+--==========================================================================
+
+-- map from open cylinder to pattern applying scale
+-- mapping centre at cylinder centre
+-- cylinder axis along y axis
+
+INT,INT  FUNCTION cylinder.to.pattern ( VAL [3]REAL32 relative, 
+                                        VAL REAL32 cylinder.height,
+                                        VAL REAL32 scale ) 
+                                                         
+  INT pattern.x, pattern.y:
+  VALOF
+    REAL32 beta :
+    REAL32 radius.xz :
+    SEQ
+
+      radius.xz  := SQRT(  ( relative[x]*relative[x] ) +
+                           ( relative[z]*relative[z] ) )
+ 
+      -- radius of cylinder at current point
+
+      IF                      -- check for zero radius and if found 
+        radius.xz = zero      -- put to a sensible value
+          radius.xz := one
+        TRUE
+          SKIP
+     
+     
+      beta  := ACOS ( (-relative[x]) / radius.xz  ) 
+
+      beta  := (( beta - pi ) * scale ) + pi
+  
+      pattern.y := INT ROUND ( ( relative[y] + ( half * cylinder.height )) *
+                               ( pattern.height / cylinder.height )       ) 
+      pattern.x := INT ROUND ( ( half * pattern.width ) * ( beta / pi ) )
+
+      -- pattern y is found from y coord of point 
+      -- pattern x is distance of point along surface from left edge
+      --  ( as sphere )
+ 
+      IF                   -- positive z on cylinder rear
+        relative[z] > zero 
+          pattern.x := pattern.width.int - pattern.x
+        TRUE
+          SKIP
+  
+    RESULT pattern.x , pattern.y 
+:
+
+--**************************************************************************
+
+-- tests for a point being inside ( or on ) intermediate surface
+
+--==========================================================================
+
+-- Is a point inside a cylinder
+-- does not test cylinder radius just length
+
+BOOL FUNCTION in.cylinder ( VAL [3]REAL32 relative, 
+                            VAL REAL32 cylinder.size )
+  BOOL answer:
+  VALOF
+    SEQ
+      IF 
+        ( ABS(relative[y])  <= ( half * cylinder.size ) )
+          answer := TRUE
+        TRUE
+          answer := FALSE
+    RESULT answer
+:
+
+--**************************************************************************
+
+-- map to intermediate surface 
+
+--==========================================================================
+
+-- given a line inside a sphere find where it intersects sphere
+
+REAL32, REAL32, REAL32 FUNCTION sphere.intersect( VAL [3]REAL32 point, 
+                                                  VAL [3]REAL32 vector, 
+                                                  VAL REAL32 radius ) 
+  [3]REAL32 intersect :
+  VALOF
+    REAL32 lamda :
+    REAL32 A,B,C :
+    REAL32 b2.minus.4ac : 
+    
+    SEQ
+      -- the sphere has the eqn
+      -- x*x + y*y + z*z = r*r
+      -- but in this case
+      -- x = point[x] + lamda * vector[x]
+      --  and similarly for y and z
+      -- radius is given
+      
+      -- equating this we get an equation of the form
+      -- A (x*x) + B (x) + C = 0
+      
+      -- where
+      -- A = vector[x]*vector[x] + vector[y]*vector[y] +
+      --     vector[z]*vector[z]
+      -- B = 2 * ( vector[x]*point[x] + vector[y]*point[y] +
+      --     vector[z]*point[z] )
+      -- C = point[x]*point[x] + point[y]*point[y] +
+      --     point[z]*point[z] - radius*radius
+
+      -- we can solve this eqn easily ( standard formula )
+
+      A := ( vector[x] * vector[x] ) +
+         ( ( vector[y] * vector[y] ) +
+           ( vector[z] * vector[z] ) )
+      IF                                -- calculate A
+        A = zero                        -- if A is zero ( ie no vector )
+          A := one                      -- put A as 1 to avoid errors  
+        TRUE
+          SKIP
+ 
+      B := ((vector[x] * point[x])  +
+            ((vector[y] * point[y]) +
+             (vector[z] * point[z]) ) ) * two 
+
+      C := (( point[x] * point[x] ) +
+            ( point[y] * point[y] )) +
+           (( point[z] * point[z] ) -
+            ( radius   * radius      ))
+
+                                        -- calculate B & C
+
+      b2.minus.4ac := ( B * B ) - ( four * ( A * C ) )
+                                        -- B squared minus 4AC  
+      
+      IF 
+        b2.minus.4ac > zero             -- two roots , take most positive one
+          lamda := ( SQRT ( b2.minus.4ac ) - B ) / ( two * A )
+        b2.minus.4ac = zero             -- one root 
+          lamda := - ( B / ( two * A ))
+        TRUE                            -- imaginary roots - default
+          lamda := zero
+      
+      intersect[x] := point[x] + ( lamda * vector[x] )
+      intersect[y] := point[y] + ( lamda * vector[y] )
+      intersect[z] := point[z] + ( lamda * vector[z] )
+
+      -- calculate intersection of line and sphere
+                                        
+    RESULT intersect[x], intersect[y], intersect[z]  
+:
+
+--==========================================================================
+
+-- given a line find where it intersects cube
+
+REAL32, REAL32, REAL32 FUNCTION cube.intersect( VAL [3]REAL32 point,
+                                                VAL [3]REAL32 vector,
+                                                VAL REAL32 size )
+  [3]REAL32 intersect :
+  VALOF
+    REAL32 lamda.x, lamda.y, lamda.z :
+    REAL32 a.lamda.x, a.lamda.y, a.lamda.z :
+    VAL very.large IS REAL32 ROUND ( MOSTPOS INT ):   
+    SEQ
+
+      -- the line has eqn 
+      -- x = point[x] + lamda * vector[x]
+      -- y = point[y] + lamda * vector[y]
+      -- z = point[z] + lamda * vector[z]
+      --
+      -- therefore calculate lamda for x to hit a face and recalculate it
+      -- for y and z 
+      -- the smallest lamda of the three is chosen as the value of
+      -- lamda for the above equations
+  
+      IF
+        vector[x] > zero
+          lamda.x := ( size - point[x] ) / vector[x]
+        vector[x] < zero
+          lamda.x := ( ( -size ) - point[x] ) / vector[x]
+        TRUE
+          lamda.x := very.large
+ 
+      IF
+        vector[y] > zero
+          lamda.y := ( size - point[y] ) / vector[y]
+        vector[y] < zero
+          lamda.y := ( ( -size ) - point[y] ) / vector[y]
+        TRUE
+          lamda.y :=  very.large
+
+      IF
+        vector[z] > zero
+          lamda.z := ( size - point[z] ) / vector[z]
+        vector[z] < zero
+          lamda.z := ( ( -size ) - point[z] ) / vector[z]
+        TRUE
+          lamda.z :=  very.large
+
+      a.lamda.x := ABS ( lamda.x )
+      a.lamda.y := ABS ( lamda.y )
+      a.lamda.z := ABS ( lamda.z )
+
+      IF                                
+        ( a.lamda.x <= a.lamda.y ) AND ( a.lamda.x <= a.lamda.z )
+          SEQ
+            IF 
+              point[x] > zero
+                intersect[x] := size
+              TRUE
+                intersect[x] := -size
+
+            intersect[y] := point[y] + ( lamda.x * vector[y] )
+            intersect[z] := point[z] + ( lamda.x * vector[z] )
+        
+        ( a.lamda.y <= a.lamda.x ) AND ( a.lamda.y <= a.lamda.z )
+          SEQ
+            IF
+              point[y] > zero
+                intersect[y] := size
+              TRUE
+                intersect[y] := -size
+
+            intersect[x] := point[x] + ( lamda.y * vector[x] )
+            intersect[z] := point[z] + ( lamda.y * vector[z] )
+              
+        ( a.lamda.z <= a.lamda.x ) AND ( a.lamda.z <= a.lamda.y )
+          SEQ
+            IF
+              point[z] > zero
+                intersect[z] := size
+              TRUE
+                intersect[z] := -size
+
+            intersect[x] := point[x] + ( lamda.z * vector[x] )
+            intersect[y] := point[y] + ( lamda.z * vector[y] )
+
+        TRUE
+          SKIP                    -- find smallest lamda
+                                  -- and use it in the equations
+
+    RESULT intersect[x], intersect[y], intersect[z]
+:
+
+--==========================================================================
+
+-- map using intermediate surface normal of cube
+
+REAL32, REAL32, REAL32 FUNCTION ISN.map.to.cube( VAL [3]REAL32 point,
+                                                 VAL REAL32 size )
+  [3]REAL32 intersect :
+  [3]REAL32 to.side  :    -- distance to a side
+  VALOF
+    SEQ
+      intersect[x] := ABS( point[x] )
+      intersect[y] := ABS( point[y] )
+      intersect[z] := ABS( point[z] )
+    
+      to.side[x] := ABS( size - intersect[x] )
+      to.side[y] := ABS( size - intersect[y] )
+      to.side[z] := ABS( size - intersect[z] )
+
+      -- find nearest of x,y & z to a side
+      -- change nearest one ( or ones ) so that it is on the side
+
+      IF
+        (to.side[x] <= to.side[y]) AND (to.side[x] <= to.side[z])
+          intersect[x] := size
+        TRUE
+          SKIP
+
+      IF
+        (to.side[y] <= to.side[x]) AND (to.side[y] <= to.side[z])
+          intersect[y] := size
+        TRUE
+          SKIP
+
+      IF
+        (to.side[z] <= to.side[x]) AND (to.side[z] <= to.side[y])
+          intersect[z] := size
+        TRUE
+          SKIP
+        
+      -- change signs back to original values      
+
+      IF
+        point[x] < zero
+          intersect[x] := - ( intersect[x] )
+        TRUE 
+          SKIP
+      IF
+        point[y] < zero
+          intersect[y] := - ( intersect[y] )
+        TRUE 
+          SKIP
+      IF
+        point[z] < zero
+          intersect[z] := - ( intersect[z] )
+        TRUE 
+          SKIP
+
+    RESULT intersect[x], intersect[y], intersect[z]
+:
+
+--==========================================================================
+
+-- centroid map using plane
+
+REAL32, REAL32, REAL32 FUNCTION centroid.map.to.plane( VAL [3]REAL32 point,
+                                                       VAL REAL32 plane.z )
+  [3]REAL32 intersect :
+  VALOF
+    REAL32 lamda :
+    SEQ
+      IF 
+        point[z] = zero
+          lamda := zero
+        TRUE
+          lamda := plane.z / point[z]
+    
+      intersect[x] :=  point[x] * lamda  -- scale points onto plane
+      intersect[y] :=  point[y] * lamda   
+      intersect[z] :=  plane.z          -- z coord of plane
+
+    RESULT intersect[x], intersect[y], intersect[z]
+:
+
+--==========================================================================
+
+-- trace a line to find where it hits a plane
+
+REAL32, REAL32, REAL32 FUNCTION trace.line.to.plane( VAL [3]REAL32 point,
+                                                     VAL [3]REAL32 vector, 
+                                                     VAL REAL32 plane.z )
+  [3]REAL32 intersect :
+  VALOF
+    REAL32 lamda :
+    SEQ
+      -- equation of line for z is
+      -- z = point[x] + lamda * vector[z]   
+      -- therefore as we know z for plane we can find lamda
+      -- and apply to x and y
+
+      IF
+        vector[z] = zero
+          lamda := zero
+        TRUE
+          lamda := ( plane.z - point[z] ) / vector[z]
+
+      intersect[x] :=  point[x] + ( lamda * vector[x] )
+      intersect[y] :=  point[y] + ( lamda * vector[y] )
+      intersect[z] :=  plane.z
+
+    RESULT intersect[x], intersect[y], intersect[z]
+:
+
+--==========================================================================
+
+-- find size of cube current point is on
+
+REAL32 FUNCTION cube.size( VAL [3]REAL32 point )
+  REAL32 size:      
+  VALOF
+    [3]REAL32 intersect:    
+    SEQ
+      intersect[x] := ABS( point[x] )
+      intersect[y] := ABS( point[y] )
+      intersect[z] := ABS( point[z] )
+
+      -- find nearest of x,y & z to a side
+      -- change nearest one so that it is on the side
+
+      IF
+        (intersect[x] >= intersect[y]) AND (intersect[x] >= intersect[z])
+          size:= point[x] 
+
+        (intersect[y] >= intersect[x]) AND (intersect[y] >= intersect[z])
+          size:= point[y] 
+
+        (intersect[z] >= intersect[x]) AND (intersect[z] >= intersect[y])
+          size:= point[z] 
+        
+        TRUE
+          SKIP
+
+    RESULT size
+:
+
+--**************************************************************************
+
+-- reflect a ray on surface ( modified from reflect.occ )
+ 
+REAL32, REAL32, REAL32 FUNCTION reflectVector ( VAL [3]REAL32 surface.normal, 
+                                                              vector )
+  [3]REAL32 spec:
+  VALOF
+    [3]REAL32 normal:    
+    REAL32 V.N,  Vprime: 
+    VAL mint IS MOSTNEG INT:
+    SEQ
+        
+      normal[x] := surface.normal[x]
+      normal[y] := surface.normal[y]
+      normal[z] := surface.normal[z]
+  
+      --  where normalization is necessary 
+      -- 
+      -- this code assumes a ray normalized on entry. if it is not, you are in 
+      -- trouble 
+      -- 
+      -- normalization is not maintained after a reflection, but from the 
+      -- geometry of the system ( see above) we can determine that 
+      -- the ratio of V' to V is the ratio of R' to R 
+      -- 
+      -- now V is 1, R is 1, so to obtain R from R' 
+      -- R = (R' * V) / V' 
+      -- or R = R'/V' 
+      -- 
+      -- so renormalization now costs 3 divides, not 3 muls, 2 adds and 1 root 
+      -- 
+      -- 
+
+      -- find dot Product of  vector and normal 
+ 
+      V.N := ((vector[x] * normal[x]) +
+              (vector[y] * normal[y])) +
+              (vector[z] * normal[z]) 
+ 
+      --  if V.N > 0 invert normal and V.N 
+      IF 
+        V.N > zero 
+          [3] INT inormal RETYPES normal : 
+          SEQ 
+            inormal [x] := inormal [x] >< mint 
+            inormal [y] := inormal [y] >< mint 
+            inormal [z] := inormal [z] >< mint 
+            Vprime := one / V.N 
+        V.N = zero
+          Vprime := one
+        TRUE 
+          Vprime := (-1.0 (REAL32)) / V.N
+ 
+      -- 
+      --  and hence R 
+      -- 
+      --  V'/V = dxV' / dxV 
+      --                  _ _ 
+      --  V = 1, V' = -1/(N.V) 
+      -- 
+      --  so dxV' = dxV*Vprime 
+      -- 
+      --  so Rx = Nx + Nx + dxV*Vprime 
+      --     Ry = Ny + Ny + dyV*Vprime 
+      --     Rz = Nz + Nz + dzV*Vprime 
+      -- 
+
+      spec [x] := ((vector[x] * Vprime) + (normal[x] * two)) / Vprime
+      spec [y] := ((vector[y] * Vprime) + (normal[y] * two)) / Vprime  
+      spec [z] := ((vector[z] * Vprime) + (normal[z] * two)) / Vprime
+ 
+    RESULT spec[x], spec[y], spec[z] 
+: 
+
+--**************************************************************************
+
+-- select the desired mapping
+
+--  Each mapping has 2 parts ( hence title )
+--  i) from object to intermediate surface 
+-- ii) from intermediate surface coords to pattern coords
+
+-- Some mappings have a null part (i)
+--    ie sphere centroid, cube centroid,
+--       plane intermediate surface normal
+ 
+INT, INT FUNCTION do.map( VAL [3]REAL32 relative, 
+                          VAL [3]REAL32 normal,
+                          VAL [3]REAL32 incident,
+                          VAL REAL32 size,
+                          VAL REAL32 method,
+                          VAL REAL32 scale  )
+ 
+  INT pattern.x, pattern.y:
+  VALOF
+    [3]REAL32 Inter.surface :   -- coords of point on intermediate surface
+    [3]REAL32 reflected.ray :   -- direction vector of reflected ray
+    SEQ
+      IF   
+                                -- select mapping type
+
+        --------------------------------------------------------------------
+
+        method = sphere.centroid       -- sphere centroid mapping       
+
+          pattern.x, pattern.y := sphere.to.pattern( relative , scale )
+
+        --------------------------------------------------------------------
+
+        method = cube.centroid         -- cube centroid mapping 
+
+          pattern.x, pattern.y := cube.to.pattern ( relative , 
+                                                    cube.size ( relative ),
+                                                    scale)
+
+        --------------------------------------------------------------------
+
+        method = plane.centroid        -- plane centroid mapping
+
+          SEQ
+            Inter.surface[x],
+              Inter.surface[y],
+              Inter.surface[z] := centroid.map.to.plane ( relative, size )
+            pattern.x, pattern.y := plane.to.pattern( Inter.surface, scale )
+
+        --------------------------------------------------------------------
+
+        method = plane.IS.normal       -- plane intermediate surface normal mapping
+
+          pattern.x, pattern.y := plane.to.pattern ( relative, scale )
+
+        --------------------------------------------------------------------  
+
+        method = cube.IS.normal        -- cube intermediate surface normal mapping
+
+          SEQ
+            Inter.surface[x], 
+              Inter.surface[y], 
+              Inter.surface[z] := ISN.map.to.cube( relative, 
+                                                         size    ) 
+            pattern.x, pattern.y := cube.to.pattern( Inter.surface, 
+                                                     size, scale ) 
+
+        --------------------------------------------------------------------
+ 
+        method = cylinder.IS.normal                -- cylinder intermediate surface
+
+          SEQ                             -- normal ( shrinkwrap ) mapping    
+            IF
+              in.cylinder( relative, size ) = TRUE
+                pattern.x, pattern.y := cylinder.to.pattern( relative, 
+                                                            size , scale) 
+              TRUE                       -- is point inside cylinder length
+                SEQ
+                  pattern.x := -1        -- black if not 
+                  pattern.y := -1
+
+        --------------------------------------------------------------------
+
+        method = cube.object.normal               -- object normal to cube mapping
+
+          SEQ
+            Inter.surface[x], 
+              Inter.surface[y], 
+              Inter.surface[z] := cube.intersect( relative, 
+                                                  normal  , 
+                                                  size    ) 
+            pattern.x, pattern.y := cube.to.pattern( Inter.surface, 
+                                                     size, scale ) 
+
+        --------------------------------------------------------------------
+
+        method = sphere.object.normal            -- object normal mapping to sphere
+
+          SEQ
+            Inter.surface[x], 
+              Inter.surface[y], 
+              Inter.surface[z] := sphere.intersect( relative, 
+                                                    normal  , 
+                                                    size    ) 
+            pattern.x, pattern.y := sphere.to.pattern( Inter.surface ,         
+                                                       scale ) 
+
+        --------------------------------------------------------------------
+
+        method = plane.object.normal             -- object normal mapping to plane
+
+          SEQ
+            Inter.surface[x],
+              Inter.surface[y],
+              Inter.surface[z]  := trace.line.to.plane( relative, 
+                                                        normal, size )
+            pattern.x, pattern.y := plane.to.pattern( Inter.surface, scale )
+
+        --------------------------------------------------------------------
+
+        method = plane.object.reflect             -- object reflect mapping to plane
+
+          SEQ
+            reflected.ray[x],
+              reflected.ray[y],
+              reflected.ray[z] := reflectVector ( normal , incident )            
+
+            Inter.surface[x],
+              Inter.surface[y],
+              Inter.surface[z]  := trace.line.to.plane( relative, 
+                                                        reflected.ray,
+                                                        size )
+
+            pattern.x, pattern.y := plane.to.pattern( Inter.surface , scale )
+
+        --------------------------------------------------------------------
+
+        method = sphere.object.reflect         -- object reflect mapping to sphere
+
+          SEQ
+            reflected.ray[x],
+              reflected.ray[y],
+              reflected.ray[z] := reflectVector ( normal , incident )            
+            Inter.surface[x], 
+              Inter.surface[y], 
+              Inter.surface[z] := sphere.intersect( relative, 
+                                                    reflected.ray , 
+                                                    size    ) 
+            pattern.x, pattern.y := sphere.to.pattern( Inter.surface ,         
+                                                       scale ) 
+
+        --------------------------------------------------------------------
+
+        method = cube.object.reflect         -- object reflect mapping to cube
+
+          SEQ
+            reflected.ray[x],
+              reflected.ray[y],
+              reflected.ray[z] := reflectVector ( normal , incident )            
+            Inter.surface[x], 
+              Inter.surface[y], 
+              Inter.surface[z] := cube.intersect( relative, 
+                                                  reflected.ray , 
+                                                  size    ) 
+            pattern.x, pattern.y := cube.to.pattern( Inter.surface ,         
+                                                          size,  scale ) 
+
+        --------------------------------------------------------------------
+       
+        TRUE                            -- default mapping & scale
+
+          pattern.x, pattern.y := sphere.to.pattern( relative, one ) 
+
+    RESULT pattern.x, pattern.y
+:
+
+--**************************************************************************
+
+-- get colour of desired pixel from desired image
+
+REAL32, REAL32, REAL32 FUNCTION image.colours( VAL REAL32 image.id, 
+                                               VAL INT pattern.x, 
+                                               VAL INT pattern.y,
+                                               VAL INT attributes,
+                                               VAL REAL32 kdR, kdG, kdB )
+  REAL32 red, green, blue :
+  REAL32 monochrome :
+  VALOF
+    SEQ 
+      IF                    -- select image to use - inbuilt patterns -ve
+                            -- user patterns use diffuse components for colours
+
+        image.id = union.jack
+          red, green, blue := jack ( pattern.x, pattern.y)
+
+        image.id = brick.pattern
+          SEQ
+            monochrome := bricks ( pattern.x, pattern.y )
+            red   := one           -- bricks red
+            green := monochrome    -- mortar white
+            blue  := monochrome
+
+        image.id = user.brick.pattern
+          SEQ
+            monochrome := bricks ( pattern.x, pattern.y )
+            IF
+              monochrome = one
+                red, green, blue := one, one, one   -- white mortar
+              TRUE
+                red, green, blue := kdR, kdG, kdB   -- diifuse colour brick 
+
+        image.id = half.pattern
+          SEQ
+            monochrome := half.bw ( pattern.x )
+            red   := monochrome
+            green := monochrome
+            blue  := monochrome
+
+        image.id = user.half.pattern
+          SEQ
+            monochrome := half.bw ( pattern.x )
+            red   := monochrome * kdR
+            green := monochrome * kdG
+            blue  := monochrome * kdB
+
+        image.id = diagonal.pattern
+          SEQ
+            monochrome  := diagonal ( pattern.x, pattern.y )
+            red   := monochrome
+            green := monochrome
+            blue  := monochrome
+
+        image.id = user.diagonal.pattern
+          SEQ
+            monochrome  := diagonal ( pattern.x, pattern.y )
+            red   := monochrome * kdR
+            green := monochrome * kdG
+            blue  := monochrome * kdB
+                        
+        image.id = hstripes.pattern
+          SEQ
+            monochrome  := hstripes ( pattern.y )
+            red   := monochrome
+            green := monochrome
+            blue  := monochrome
+
+        image.id = user.hstripes.pattern
+          SEQ
+            monochrome  := hstripes ( pattern.y )
+            red   := monochrome * kdR
+            green := monochrome * kdG
+            blue  := monochrome * kdB
+
+        image.id = vstripes.pattern
+          SEQ
+            monochrome  := vstripes ( pattern.x )
+            red   := monochrome
+            green := monochrome
+            blue  := monochrome
+
+        image.id = user.vstripes.pattern
+          SEQ
+            monochrome  := vstripes ( pattern.x )
+            red   := monochrome * kdR
+            green := monochrome * kdG
+            blue  := monochrome * kdB
+
+        image.id = chess.pattern                  
+          SEQ             
+            monochrome  := chess ( pattern.x , pattern.y )
+            red   := monochrome 
+            green := monochrome
+            blue  := monochrome
+
+        image.id = user.chess.pattern                  
+          SEQ             
+            monochrome  := chess ( pattern.x , pattern.y )
+            red   := monochrome * kdR 
+            green := monochrome * kdG
+            blue  := monochrome * kdB
+
+        --
+        -- use a user image if the image is defined
+        --        
+        ( image.id >= one ) AND ( image.id <= ( REAL32 ROUND (image.index)) ) -- user image
+          SEQ
+            red, green, blue := user.image ( INT ROUND (image.id-one), 
+                                             pattern.x, pattern.y ,
+                                             attributes              ) 
+ 
+        TRUE               -- default
+          SEQ                
+            monochrome := vstripes( pattern.x )
+            red   := one - monochrome    
+            green := zero
+            blue  := monochrome
+
+    RESULT red, green, blue
+: 
+
+--**************************************************************************
+
+-- rotate a point about the origin by given angles anticlockwise
+
+REAL32, REAL32, REAL32 FUNCTION rotated ( VAL [3]REAL32  initial, 
+                                          VAL [3]REAL32  rotate  )
+
+  [3]REAL32 rotated.y, rotated.yz, rotated.yzx:
+
+  VALOF 
+    SEQ
+      -- rotate about y axis
+      -- x = x * cos( angle ) - z * sin( angle )
+      -- z = z * cos( angle ) + x * sin( angle )
+      -- y unchanged
+ 
+      rotated.y[x]:= ( initial[x] * ( COS(rotate[y]) ) ) -
+                     ( initial[z] * ( SIN(rotate[y]) ) )
+
+      rotated.y[y]:= initial[y]
+
+      rotated.y[z]:= ( initial[z] * ( COS(rotate[y]) ) ) +
+                     ( initial[x] * ( SIN(rotate[y]) ) )
+
+      -- rotate about z axis
+
+      rotated.yz[x]:= ( rotated.y[x] * ( COS(rotate[z]) ) ) -
+                      ( rotated.y[y] * ( SIN(rotate[z]) ) )
+
+      rotated.yz[y]:= ( rotated.y[y] * ( COS(rotate[z]) ) ) +
+                      ( rotated.y[x] * ( SIN(rotate[z]) ) )
+
+      rotated.yz[z]:= rotated.y[z]
+
+      -- rotate about x axis
+
+      rotated.yzx[x]:= rotated.yz[x]
+
+      rotated.yzx[y]:= ( rotated.yz[y] * ( COS(rotate[x]) ) ) +
+                       ( rotated.yz[z] * ( SIN(rotate[x]) ) )
+
+      rotated.yzx[z]:= ( rotated.yz[z] * ( COS(rotate[x]) ) ) -
+                       ( rotated.yz[y] * ( SIN(rotate[x]) ) )
+
+    RESULT rotated.yzx[x], rotated.yzx[y], rotated.yzx[z]
+:
+
+--**************************************************************************
+--***************** Main function ******************************************
+
+REAL32, REAL32, REAL32 FUNCTION map ( VAL INT nodePtr )
+  REAL32 red, green, blue:
+
+  VALOF
+    inode      IS [ tree FROM nodePtr FOR nodeSize ]:
+    objPtr     IS inode[ n.objptr ]:
+    VAL size   IS worldModel [ objPtr ]:
+    VAL object IS [ fworld FROM objPtr + 1 FOR size ]:
+
+    -- access worldmodel and ray tree at current node
+
+    VAL INT attributes RETYPES object[ o.attr ]:
+    -- get attribute bits
+
+    [nodeSize]REAL32 raynode RETYPES inode: 
+    -- retype current ray node
+
+    VAL desired IS INT TRUNC ( object[ o.map ] ) :
+    -- mapping number to be performed
+
+    [texture.size]REAL32 tmap RETYPES texmaps[desired]:
+    -- get this mapping 
+
+    -- get ray direction vector ,intersection point & surface normal 
+    -- at the point
+
+    VAL [3]REAL32 incident  IS [ raynode[ n.dx ], 
+                                 raynode[ n.dy ], 
+                                 raynode[ n.dz ] ]: 
+   
+    VAL [3]REAL32 intersect IS [ raynode[ n.sectx ], 
+                                 raynode[ n.secty ], 
+                                 raynode[ n.sectz ] ]:
+ 
+    VAL [3]REAL32 normal    IS [ raynode[ n.normx ], 
+                                 raynode[ n.normy ], 
+                                 raynode[ n.normz ] ]:
+
+    -- get centre of mapping & rotation angles
+
+    VAL [3]REAL32 centre    IS [ tmap[tex.cx], tmap[tex.cy], tmap[tex.cz] ]:
+    VAL [3]REAL32 rotate    IS [ tmap[tex.rx], tmap[tex.ry], tmap[tex.rz] ]:
+
+    -- abbreviate other mapping parameters   
+ 
+    VAL method   IS tmap[ tex.method  ]:  -- mapping method
+    VAL special  IS tmap[ tex.special ]:  -- scale of pattern  
+    VAL image.id IS tmap[ tex.image   ]:  -- pattern id
+
+        
+    INT pattern.x , pattern.y :         -- pattern coords 
+    REAL32 scale:                       -- pattern scale
+    REAL32 size:                        -- size of intermediate object
+
+    [3]REAL32 relative :                
+    -- coords of point relative to mapping centre 
+
+    SEQ
+      IF                        -- are we to map or not ?
+        (attributes /\ a.tex)<>0
+          SEQ                   -- YES 
+            relative[x]:= intersect[x]-centre[x]
+            relative[y]:= intersect[y]-centre[y]
+            relative[z]:= intersect[z]-centre[z]
+
+            -- find relative coords
+                              
+            relative[x], relative[y], relative[z] := rotated ( relative, 
+                                                                rotate )
+            -- rotate them
+
+            IF
+              special > zero
+                scale := special
+              TRUE
+                scale := one
+            IF 
+              tmap[ tex.size ] > zero
+                size := tmap[ tex.size ]
+              TRUE
+                size := ten
+    
+            -- check for valid scaling on pattern & valid size 
+
+            pattern.x, pattern.y := do.map( relative, 
+                                            normal,
+                                            incident,     
+                                            size,   
+                                            method, 
+                                            scale )  
+
+            -- perform mapping -------------------------------------
+
+            IF    -- check if we are doing a 3d mapping
+
+              image.id = noise.pattern
+                SEQ
+                  red   := noise( relative[x] * scale, 
+                                  relative[y] * scale, 
+                                  relative[z] * scale ) 
+                  green := red
+                  blue  := red
+      
+              image.id = marble.pattern 
+                red, green, blue := marble ( relative, size, scale )
+
+              image.id = wood.pattern 
+                red, green, blue := wood ( relative , scale )
+
+              --
+              -- user patterns use diffuse colour as modifiers
+              -- 
+              image.id = user.noise.pattern
+                SEQ
+                  red   := noise( relative[x] * scale, 
+                                  relative[y] * scale, 
+                                  relative[z] * scale )
+                  green := red * object [o.kdG]
+                  blue  := red * object [o.kdB]
+                  red   := red * object [o.kdR]
+      
+              image.id = user.marble.pattern 
+                SEQ
+                  red, green, blue := marble ( relative, size, scale )
+                  red  :=  red   * object [o.kdR] 
+                  green:=  green * object [o.kdG]
+                  blue :=  blue  * object [o.kdB]
+  
+              image.id = user.wood.pattern
+                SEQ 
+                  red, green, blue := wood ( relative , scale )
+                  red  :=  red   * object [o.kdR] 
+                  green:=  green * object [o.kdG]
+                  blue :=  blue  * object [o.kdB]
+  
+
+              -- if not check pattern coords
+              -- if valid obtain pattern colour at these coords
+
+              (( pattern.x >= 0 ) AND 
+                ( pattern.y >= 0 ))  AND
+                  (( pattern.x <= pattern.width.int  ) AND 
+                    ( pattern.y <= pattern.height.int ))  
+                red, green, blue := image.colours(  image.id, 
+                                                    pattern.x, 
+                                                    pattern.y,
+                                                    attributes,
+                                                    object [o.kdR],
+                                                    object [o.kdG],
+                                                    object [o.kdB]  )
+
+              TRUE                         -- default to black on error
+                red, green, blue := zero, zero, zero
+ 
+        TRUE                    --if no mapping
+          SEQ
+            red  :=  object [o.kdR] 
+            green:=  object [o.kdG]
+            blue :=  object [o.kdB]             -- use object colour
+
+    RESULT red, green, blue         -- return calculated colour
+:   
+
+--**************************************************************************

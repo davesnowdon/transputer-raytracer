@@ -1,0 +1,282 @@
+* room scene *
+* G Churchouse 1990 *
+**
+* walls *
+pl,01,x:        Red=0.0,        Green=0.59,     Blue=0.59,
+                Shine=0.5,      Gloss=0.5,
+                X=-120.0,       Y=-100.0,       Z=1900.0,
+                sizeX=0.0,      sizeY=200.0,    sizeZ=220.0,
+                mapping=0!
+pl,01,x:        Red=0.0,        Green=0.59,     Blue=0.59,
+                Shine=0.5,      Gloss=0.5,
+                X=120.0,        Y=-100.0,       Z=1900.0,
+                sizeX=0.0,      sizeY=200.0,    sizeZ=220.0,
+                mapping=0!
+pl,01,z:        Red=0.0,        Green=0.59,     Blue=0.59,
+                Shine=0.5,      Gloss=0.5,
+                X=-120.0,       Y=-100.0,       Z=2120.0,
+                sizeX=240.0,    sizeY=200.0,    sizeZ=0.0,
+                mapping=0!
+* floor *
+pl,01t,y:       Red=0.59,       Green=0.0,      Blue=0.0,
+                Shine=0.9,      Gloss=0.9,
+                X=-120.0,       Y=-100.0,       Z=1900.0,
+                sizeX=240.0,    sizeY=0.0,      sizeZ=220.0,
+                mapping=1!
+te:             identity=1,     method=9,       image=0,
+                cx=0.0,         cy=0.0,         cz=2010.0,
+                rx=90.0,        ry=45.0,        rz=0.0,
+                size=1.0,       scale=2940.0!
+* rug with noise pattern  *
+pl,01t,y:       Red=0.59,       Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.9,
+                X=-70.0,        Y=-98.0,        Z=1930.0,
+                sizeX=100.0,    sizeY=0.0,      sizeZ=140.0,
+                mapping=2!
+te:             identity=2,     method=1,       image=-9,
+                cx=0.0,         cy=0.0,         cz=0.0,
+                rx=0.0,         ry=0.0,         rz=0.0,
+                size=1.0,       scale=1.0!
+* fire base *
+pl,01t,y:       Red=0.9,        Green=0.9,      Blue=0.9,
+                Shine=0.5,      Gloss=0.5,
+                X=-120.0,       Y=-98.0,        Z=1940.0,
+                sizeX=30.0,     sizeY=0.0,      sizeZ=120.0,
+                mapping=3!
+* fireplace *
+cy,st:          Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.0,      Gloss=0.5,
+                firstx=-120.0,  firsty=-100.0,  firstz=1960.0,
+                secondx=-120.0, secondy=-50.0,  secondz=1960.0,
+                radius=10.0,    mapping=3!
+cy,st:          Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.0,      Gloss=0.5,
+                firstx=-120.0,  firsty=-100.0,  firstz=2040.0,
+                secondx=-120.0, secondy=-50.0,  secondz=2040.0,
+                radius=10.0,    mapping=3!
+cy,st:          Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.0,      Gloss=0.5,
+                firstx=-120.0,  firsty=-50.0,   firstz=1960.0,
+                secondx=-120.0, secondy=-50.0,  secondz=2040.0,
+                radius=10.0,    mapping=3!
+sp,st:          red=0.99,       green=0.99,     blue=0.00,
+                shine=0.0,      gloss=0.5,      radius=10.0,
+                firstx=-120.0,  firsty=-50.0,   firstz=2040.0,
+                mapping=3!
+sp,st:          red=0.99,       green=0.99,     blue=0.00,
+                shine=0.0,      gloss=0.5,      radius=10.0,
+                firstx=-120.0,  firsty=-50.0,   firstz=1960.0,
+                mapping=3!
+te:             identity=3,     method=1,       image=-8,
+                cx=0.0,         cy=0.0,         cz=0.0,
+                rx=30.0,        ry=30.0,        rz=30.0,
+                size=0.07,      scale=15.0!
+* coffee table *
+cy,s:           Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstx=-50.0,   firsty=-100.0,  firstz=1970.0,
+                secondx=-50.0,  secondy=-65.0,  secondz=1970.0,
+                radius=5.0,     mapping=0!
+sp,s:           red=0.99,       green=0.99,     blue=0.99,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=-50.0,   firsty=-65.0,   firstz=1970.0,
+                mapping=0!
+cy,s:           Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstx=-50.0,   firsty=-100.0,  firstz=2030.0,
+                secondx=-50.0,  secondy=-65.0,  secondz=2030.0,
+                radius=5.0,     mapping=0!
+sp,s:           red=0.99,       green=0.99,     blue=0.99,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=-50.0,   firsty=-65.0,   firstz=2030.0,
+                mapping=0!
+cy,s:           Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstx=10.0,    firsty=-100.0,  firstz=1970.0,
+                secondx=10.0,   secondy=-65.0,  secondz=1970.0,
+                radius=5.0,     mapping=0!
+sp,s:           red=0.99,       green=0.99,     blue=0.99,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=10.0,    firsty=-65.0,   firstz=1970.0,
+                mapping=0!
+cy,s:           Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstx=10.0,    firsty=-100.0,  firstz=2030.0,
+                secondx=10.0,   secondy=-65.0,  secondz=2030.0,
+                radius=5.0,     mapping=0!
+sp,s:           red=0.99,       green=0.99,     blue=0.99,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=10.0,    firsty=-65.0,   firstz=2030.0,
+                mapping=0!
+**
+cy,s:           Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstx=-50.0,   firsty=-85.0,   firstz=1970.0,
+                secondx=10.0,   secondy=-85.0,  secondz=1970.0,
+                radius=3.0,     mapping=0!
+cy,s:           Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstx=-50.0,   firsty=-85.0,   firstz=2030.0,
+                secondx=10.0,   secondy=-85.0,  secondz=2030.0,
+                radius=3.0,     mapping=0!
+cy,s:           Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstx=10.0,    firsty=-85.0,   firstz=1970.0,
+                secondx=10.0,   secondy=-85.0,  secondz=2030.0,
+                radius=3.0,     mapping=0!
+cy,s:           Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstx=-50.0,   firsty=-85.0,   firstz=1970.0,
+                secondx=-50.0,  secondy=-85.0,  secondz=2030.0,
+                radius=3.0,     mapping=0!
+* tiled top *
+pl,01t,y:       Red=0.0,        Green=0.59,     Blue=0.59,
+                Shine=0.5,      Gloss=0.5,
+                X=-50.0,        Y=-65.0,        Z=1970.0,
+                sizeX=60.0,     sizeY=0.0,      sizeZ=60.0,
+                mapping=4!
+te:             identity=4,     method=9,       image=-1,
+                cx=-20.0,       cy=-65.0,       cz=2000.0,
+                rx=90.0,        ry=0.0,         rz=0.0,
+                size=1.0,       scale=16700.0!
+* couch side *
+cy,st:          Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.09,     Gloss=0.99,
+                firstx=60.0,    firsty=-100.0,  firstz=1920.0,
+                secondx=60.0,   secondy=-80.0,  secondz=1920.0,
+                radius=5.0,     mapping=5!
+cy,st:          Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.09,     Gloss=0.99,
+                firstx=110.0,   firsty=-100.0,  firstz=1920.0,
+                secondx=110.0,  secondy=-20.0,  secondz=1920.0,
+                radius=5.0,     mapping=5!
+cy,st:          Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.09,     Gloss=0.99,
+                firstx=60.0,    firsty=-80.0,   firstz=1920.0,
+                secondx=110.0,  secondy=-80.0,  secondz=1920.0,
+                radius=5.0,     mapping=5!
+sp,st:          red=0.99,       green=0.99,     blue=0.99,
+                shine=0.09,     gloss=0.99,     radius=5.0,
+                firstx=60.0,    firsty=-80.0,   firstz=1920.0,
+                mapping=5!
+**
+cy,st:          Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.09,     Gloss=0.99,
+                firstx=60.0,    firsty=-100.0,  firstz=2080.0,
+                secondx=60.0,   secondy=-80.0,  secondz=2080.0,
+                radius=5.0,     mapping=5!
+cy,st:          Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.09,     Gloss=0.99,
+                firstx=110.0,   firsty=-100.0,  firstz=2080.0,
+                secondx=110.0,  secondy=-20.0,  secondz=2080.0,
+                radius=5.0,     mapping=5!
+cy,st:          Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.09,     Gloss=0.99,
+                firstx=60.0,    firsty=-80.0,   firstz=2080.0,
+                secondx=110.0,  secondy=-80.0,  secondz=2080.0,
+                radius=5.0,     mapping=5!
+sp,st:          red=0.99,       green=0.99,     blue=0.99,
+                shine=0.09,     gloss=0.99,     radius=5.0,
+                firstx=60.0,    firsty=-80.0,   firstz=2080.0,
+                mapping=5!
+**
+sp,st:          red=0.99,       green=0.99,     blue=0.99,
+                shine=0.09,     gloss=0.99,     radius=5.0,
+                firstx=110.0,   firsty=-20.0,   firstz=2080.0,
+                mapping=5!
+sp,st:          red=0.99,       green=0.99,     blue=0.99,
+                shine=0.09,     gloss=0.99,     radius=5.0,
+                firstx=110.0,   firsty=-20.0,   firstz=1920.0,
+                mapping=5!
+te:             identity=5,     method=1,       image=-7,
+                cx=0.0,         cy=-65.0,       cz=2000.0,
+                rx=30.0,        ry=30.0,        rz=50.0,
+                size=1.0,       scale=0.05!
+* seat and top bar *
+cy,st:          Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.5,      Gloss=0.5,
+                firstx=110.0,   firsty=-20.0,   firstz=1920.0,
+                secondx=110.0,  secondy=-20.0,  secondz=2080.0,
+                radius=5.0,     mapping=2!
+pl,01t,x:       Red=0.0,        Green=0.59,     Blue=0.59,
+                Shine=0.5,      Gloss=0.5,
+                X=110.0,        Y=-80.0,       Z=1920.0,
+                sizeX=0.0,      sizeY=60.0,     sizeZ=120.0,
+                mapping=2!
+pl,01t,y:       Red=0.0,        Green=0.59,     Blue=0.59,
+                Shine=0.5,      Gloss=0.5,
+                X=60.0,         Y=-80.0,        Z=1920.0,
+                sizeX=50.0,     sizeY=0.0,      sizeZ=120.0,
+                mapping=2!
+* picture *
+pl,01t,z:       Red=0.0,        Green=0.59,     Blue=0.59,
+                Shine=0.0,      Gloss=0.5,
+                X=-55.0,        Y=-55.0,        Z=2119.0,
+                sizeX=110.0,    sizeY=110.0,    sizeZ=0.0,
+                mapping=5!
+pl,01hHt,z:     Red=0.0,        Green=0.59,     Blue=0.59,
+                Shine=0.0,      Gloss=0.5,
+                X=-50.0,        Y=-50.0,        Z=2118.0,
+                sizeX=100.0,    sizeY=100.0,    sizeZ=0.0,
+                mapping=6!
+te:             identity=6,     method=9,       image=1,
+                cx=0.0,         cy=0.0,         cz=2100.0,
+                rx=0.0,         ry=0.0,         rz=0.0,
+                size=10.0,      scale=10000.0!
+* tv *
+bx,st:          red=0.00,       green=0.99,     blue=0.99,
+                shine=0.09,     gloss=0.99,
+                firstx=-90.0,   firsty=-50.0,   firstz=2090.0,
+                width=60.0,     height=60.0,    depth=60.0,
+                rotx=0.0,       rot_y=45.0,     rotz=0.0,
+                mapping=5!
+bx,shHt:        red=0.00,       green=0.99,     blue=0.99,
+                shine=0.59,     gloss=0.99,
+                firstx=-85.0,   firsty=-50.0,   firstz=2085.0,
+                width=55.0,     height=55.0,    depth=55.0,
+                rotx=0.0,       rot_y=45.0,     rotz=0.0,
+                mapping=7!
+te:             identity=7,     method=9,       image=2,
+                cx=-90.0,       cy=-50.0,       cz=2090.0,
+                rx=0.0,         ry=-45.0,       rz=0.0,
+                size=1.0,       scale=20000.0!
+sp,s:           red=0.99,       green=0.99,     blue=0.99,
+                shine=0.99,     gloss=0.99,     radius=15.0,
+                firstx=-90.0,   firsty=-23.0,   firstz=2090.0,
+                mapping=0!
+cy,s:           Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstx=-90.0,   firsty=-20.0,  firstz=2090.0,
+                secondx=-100.0, secondy=20.0,  secondz=2080.0,
+                radius=1.0,     mapping=0!
+cy,s:           Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstx=-90.0,   firsty=-20.0,   firstz=2090.0,
+                secondx=-80.0,  secondy=20.0,   secondz=2100.0,
+                radius=1.0,     mapping=0!
+co,st:          red=0.99,       green=0.99,     blue=0.0,
+                shine=0.99,     gloss=0.99,
+                pointx=-90.0,   pointy=-50.0,   pointz=2090.0,
+                basex=-90.0,    basey=-100.0,   basez=2090.0,
+                radius=10.0,    mapping=5!
+* wall lights -oooooh *
+cy,s:           Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstx=-70.0,   firsty=65.0,    firstz=2115.0,
+                secondx=-70.0,  secondy=75.0,   secondz=2115.0,
+                radius=5.0,     mapping=0!
+cy,s:           Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstx=70.0,    firsty=65.0,    firstz=2115.0,
+                secondx=70.0,   secondy=75.0,   secondz=2115.0,
+                radius=5.0,     mapping=0!
+**
+* lights etc note 2 are in scene*
+li:r=0.00,0.00,1000.00,-70.0,70.0,2115.0!
+li:r=0.00,0.00,1000.00,70.0,70.0,2115.0!
+li:r=500.00,500.00,500.00,0.0,0.0,-1000.0!
+li:r=500.00,500.00,500.00,-70.0,7000.0,-1000.0!
+li:r=500.00,500.00,500.00,70.0,7000.0,-1000.0!
+rd,d,32,2:250.0,250.0,250.0,0.0,0.0,-150.0,0.5,0.0,0.0,0.0,0.5,0.0,5.0,0.0,0990.0!
+E!
+**

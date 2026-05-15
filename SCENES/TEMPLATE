@@ -1,0 +1,57 @@
+co,st:          red=0.00,       green=0.99,     blue=0.99,
+                shine=0.09,     gloss=0.99,
+                pointx=0.0,     pointy=-90.0,   pointz=700.0,
+                basex=0.0,      basey=-10.0,    basez=700.0,
+                radius=10.0,    mapping=1!
+
+sp,s:           red=0.99,       green=0.99,     blue=0.00,
+                shine=0.99,     gloss=0.99,     radius=30.0,
+                firstx=0.0,     firsty=10.0,    firstz=700.0,
+                mapping=1!
+
+pl,01,x:        Red=0.99,       Green=0.0,      Blue=0.0,
+                Shine=0.5,      Gloss=0.5,
+                X=-150.0,       Y=-170.0,       Z=1350.0,
+                sizeX=0.0,      sizeY=200.0,    sizeZ=500.0,
+                mapping=1!
+
+bx,s:           Red=0.99,       Green=0.0,      Blue=0.0,
+                Shine=0.5,      Gloss=0.5,
+                cX=-150.0,      cY=-170.0,      cZ=1350.0,
+                width=0.0,      height=200.0,   depth=500.0,
+                rot_x=0.0,      rot_y=0.0,      rot_z=0.0,
+                mapping=1!
+
+mp,s:           Red=0.99,       Green=0.0,      Blue=0.0,
+                Shine=0.5,      Gloss=0.5,
+                firstx=0.0,     firsty=-90.0,   firstz=700.0,
+                secondx=0.0,    secondy=-10.0,  secondz=700.0,
+                thirdx=0.0,     thirdy=-10.0,   thirdz=0.0,
+                sizeX=0.0,      sizeY=200.0,    sizeZ=500.0,
+                mapping=1!
+
+rg,s:           Red=0.99,       Green=0.0,      Blue=0.0,
+                Shine=0.5,      Gloss=0.5,
+                firstx=0.0,     firsty=-90.0,   firstz=700.0,
+                secondx=0.0,    secondy=-10.0,  secondz=700.0,
+                thirdx=0.0,     thirdy=-10.0,   thirdz=0.0,
+                Inner=0.0,      outer=10.0,
+                mapping=1!
+
+tr,s:           Red=0.99,       Green=0.0,      Blue=0.0,
+                Shine=0.5,      Gloss=0.5,
+                firstx=0.0,     firsty=-90.0,   firstz=700.0,
+                secondx=0.0,    secondy=-10.0,  secondz=700.0,
+                thirdx=0.0,     thirdy=-10.0,   thirdz=0.0,
+                mapping=1!
+
+cy,s:           Red=0.99,       Green=0.0,      Blue=0.0,
+                Shine=0.5,      Gloss=0.5,
+                firstx=0.0,     firsty=-90.0,   firstz=700.0,
+                secondx=0.0,    secondy=-10.0,  secondz=700.0,
+                radius=5.0,     mapping=1!
+  
+te:             identity=1,     method=1,       image=-1,
+                cx=-90.0,       cy=60.0,        cz=2000.0,
+                rx=0.0,         ry=0.0,         rz=0.0,
+                size=51.0,      scale=1.0!

@@ -1,0 +1,671 @@
+--{{{  proc claim ( nodePtr, type ) 
+PROC claim ( INT nodePtr, VAL INT type ) 
+  node IS [ tree FROM freeNode FOR nodeSize] : 
+  SEQ 
+    nodePtr  := freeNode 
+    node [n.reflect] := nil 
+    node [n.refract] := nil 
+    node [   n.next] := nil 
+    node [ n.objptr] := nil 
+    node [   n.type] := type 
+    freeNode := freeNode + nodeSize 
+: 
+--}}} 
+ 
+-- proc shadeNode   ( VAL INT nodePtr )    -- apply phong and lambert at node 
+PROC shadeNode ( VAL INT nodePtr ) 
+  -- Turner Whitted, CACM June 1980 
+  -- 
+  -- Total intensity at node is sum of ambient, diffuse, glossy, 
+  -- specular and transmitted intensities. 
+  -- 
+  --                            j=ls 
+  --                             _  _ _ 
+  -- I = (Ia * kd) + Ig + kd *   > (N.Lj) 
+  --                             - 
+  --                            j=1 
+  -- 
+  -- Here we compute ambient diffuse and glossy terms, specular 
+  -- and transmitted components are added at mix time. 
+  -- 
+  -- Ig is given by Phong 
+  -- 
+  --      j=ls 
+  --       _  _ _   n 
+  -- Ig =  > (N.Lj') 
+  --       - 
+  --      j=1 
+  -- 
+
+  -- abbreviate out node in tree 
+  inode   IS [  tree FROM nodePtr FOR nodeSize] : 
+  node    IS [ ftree FROM nodePtr FOR nodeSize] : 
+  objPtr  IS inode [ n.objptr] : 
+  colour  IS [ node FROM n.red FOR 3 ] : 
+  VAL z     IS 0.0 (REAL32) : 
+  VAL black IS [ z, z, z ] : 
+
+  IF 
+    --{{{  no intersection, set to background 
+    objPtr = nil 
+      colour := ambient 
+    --}}} 
+    --{{{  intersect, shade according to surface and lighting conditions 
+    TRUE 
+      --{{{  abbreviate out object 
+      VAL size    IS worldModel [ objPtr] : 
+      VAL object  IS [ fworld FROM objPtr + 1 FOR size ] : -- float 
+      VAL spec    IS object [ o.kg] : -- gloss coefficient 
+      VAL INT attr RETYPES object [ o.attr] : 
+       
+      INT shadow, phong :  -- ptr into tree for shadow ray, pseudo light 
+      INT lightPtr : 
+      REAL32 diffuse.red, diffuse.green, diffuse.blue:
+
+      SEQ 
+        -- evaluate ambient light 
+        diffuse.red, diffuse.green, diffuse.blue := map(nodePtr)
+        IF 
+          (attr /\ a.spec) = 0 
+            SEQ 
+              colour [0] := ambient [0] * diffuse.red
+              colour [1] := ambient [1] * diffuse.green 
+              colour [2] := ambient [2] * diffuse.blue
+          TRUE 
+            colour := black 
+        --}}} 
+        --{{{  get a couple of nodes to play with 
+        claim ( shadow, rt.root ) 
+        claim ( phong,  rt.root ) 
+
+        --{{{  bring them into scope 
+         
+        shadowNode IS [ ftree FROM shadow FOR nodeSize ] : 
+        phongNode  IS [ ftree FROM phong  FOR nodeSize ] : 
+         
+        [nodeSize] INT ishadowNode RETYPES shadowNode : 
+        [nodeSize] INT iphongNode  RETYPES phongNode : 
+        --}}} 
+        SEQ 
+          lightPtr := 0 
+          --{{{  set up shadow ray start point 
+          shadowNode [n.startx] := node [ n.sectx] + node [ n.normx] 
+          shadowNode [n.starty] := node [ n.secty] + node [ n.normy] 
+          shadowNode [n.startz] := node [ n.sectz] + node [ n.normz] 
+          --}}} 
+          WHILE lights [ lightPtr] <> nil 
+            --{{{  abbreviate light 
+            size  IS lights [ lightPtr] : 
+            light IS [ flights FROM lightPtr + 1 FOR size ] :  -- float 
+            --}}} 
+            SEQ 
+              --{{{  is this point in shadow wrt light bulb ? 
+              SEQ 
+                -- set up shadow ray direction cosines 
+                [ shadowNode FROM n.dx FOR 3 ] := [ light FROM l.dx FOR 3 ] 
+                sceneSect ( shadow, TRUE ) 
+              --}}} 
+              IF 
+                --{{{  in shadow, no contribution 
+                ishadowNode [n.t] <> 0 
+                  SKIP 
+                --}}} 
+                --{{{  not in shadow, compute intensity 
+                TRUE 
+                  REAL32 lambert : 
+                  SEQ 
+                    --{{{  lambert due to this light 
+                    dotProduct ( lambert, 
+                               [ light FROM l.dx    FOR 3 ], 
+                               [ node  FROM n.normx FOR 3 ] ) 
+                    INT iLambert RETYPES lambert : 
+                    IF 
+                      (iLambert /\ mint) <> 0  -- -ve ! 
+                        SKIP 
+                      TRUE 
+                        SEQ 
+                          colour [0] := colour [0] + 
+                                  (lambert * ( diffuse.red * light [ l.ir])) 
+                          colour [1] := colour [1] + 
+                                  (lambert * ( diffuse.green * light [ l.ig])) 
+                          colour [2] := colour [2] + 
+                                  (lambert * ( diffuse.blue * light [ l.ib])) 
+                    --}}} 
+                    --{{{  phong due to this light 
+                    -- 
+                    -- the phong shader is a mite messy at the moment, with lots of 
+                    -- sign inversions all over the place. I'm not sure they can be avoided 
+                    -- 
+                    IF 
+                      (attr /\ a.spec) <> 0 
+                        REAL32 cosPhong : 
+                        INT    iCosPhong RETYPES cosPhong : 
+                        SEQ 
+                          --{{{  inherit surface normal, intersection pt,  into shadow ray 
+                          [ shadowNode  FROM n.normx FOR 3 ] := 
+                                 [ node FROM n.normx FOR 3 ] 
+                           
+                          [ shadowNode  FROM n.sectx FOR 3 ] := 
+                                 [ node FROM n.sectx FOR 3 ] 
+                          --}}} 
+                          --{{{  reflect light source 
+                          -- 
+                          --  a nasty sign inversion due to the light direction being optimized 
+                          --  for shadow spotting 
+                          -- 
+                          ishadowNode [ n.dx] := ishadowNode [ n.dx] >< mint 
+                          ishadowNode [ n.dy] := ishadowNode [ n.dy] >< mint 
+                          ishadowNode [ n.dz] := ishadowNode [ n.dz] >< mint 
+                           
+                           
+                          REAL32 Vprime :   -- to keep reflect ray happy 
+                          [3] REAL32 Vvec : 
+                          BOOL signFlip : 
+                           
+                          reflectRay ( phong, shadow, Vprime, 
+                                       Vvec, signFlip ) 
+                          --}}} 
+                          --{{{  evaluate cos s 
+                          [3] REAL32 flipNode : 
+                          [3] INT iflip RETYPES flipNode : 
+                          -- 
+                          --  again, a nasty sign inversion is required here - see diagram 
+                          -- newmann / sproull, p. 391 
+                          -- 
+                          SEQ 
+                            flipNode := [ node FROM n.dx FOR 3 ] 
+                            iflip [0] := iflip [0] >< mint 
+                            iflip [1] := iflip [1] >< mint 
+                            iflip [2] := iflip [2] >< mint 
+                            dotProduct ( cosPhong, 
+                                       flipNode, 
+                                       [ phongNode FROM n.dx FOR 3 ] ) 
+                          --}}} 
+                          IF 
+                            --{{{  something funny, -ve dot product ... 
+                            (iCosPhong /\ mint) <> 0 
+                              iCosPhong := iCosPhong >< mint 
+                            --}}} 
+                            TRUE 
+                              SEQ 
+                                --{{{  and (cos s)^n   ( force n = 8 !) 
+                                 
+                                cosPhong := (cosPhong * cosPhong) -- power := 2 
+                                cosPhong := (cosPhong * cosPhong) -- power := 4 
+                                cosPhong := (cosPhong * cosPhong) -- power := 8 
+                                --}}} 
+                                --{{{  now get the brightness 
+                                colour [0] := colour [0] + 
+                                     (spec * (cosPhong * light [ l.ir])) 
+                                colour [1] := colour [1] + 
+                                     (spec * (cosPhong * light [ l.ig])) 
+                                colour [2] := colour [2] + 
+                                     (spec * (cosPhong * light [ l.ib])) 
+                                --}}} 
+                      TRUE 
+                        SKIP 
+                    --}}} 
+                --}}} 
+              lightPtr := lightPtr + (size + 1) 
+: 
+
+-- proc mixChildren ( VAL INT nodePtr )    -- mix node with children 
+PROC mixChildren ( VAL INT nodePtr ) 
+  -- Turner Whitted, CACM June 1980 
+  -- 
+  -- Total intensity at node is sum of ambient, diffuse, glossy, specular and 
+  -- transmitted intensities. 
+  -- 
+  -- 
+  --                    j=ls _ _ 
+  -- I = Ia + Ig + kd *   { (N.Lj) 
+  --                    j=1 
+  -- 
+  -- Here we attenuate specular and transmitted components 
+  -- from the children, and add into the parent node. 
+  -- 
+ 
+  -- abbreviate out node in tree 
+   
+  inode   IS [  tree FROM nodePtr FOR nodeSize] : 
+  node    IS [ ftree FROM nodePtr FOR nodeSize] : 
+
+  -- abbreviate out object at intersection 
+   
+  objPtr IS inode [ n.objptr] : 
+  size   IS worldModel [ objPtr] : 
+  object IS [ fworld FROM objPtr + 1 FOR size ] :  -- float 
+ 
+  VAL INT attribute RETYPES object[ o.attr ]:      
+  VAL z IS 0.0 (REAL32) : 
+  VAL black IS [ z, z, z ] : 
+  VAL white IS [ 1.0(REAL32), 1.0(REAL32), 1.0(REAL32) ]: 
+  [3] REAL32 xmit, spec : 
+  VAL specPtr IS inode [ n.reflect ] : 
+  VAL fracPtr IS inode [ n.refract ] :
+  
+  BOOL trans.map.on:
+        
+  SEQ 
+    trans.map.on := FALSE
+    
+    -- determine specular    contribution 
+    IF 
+      specPtr = nil 
+        SEQ 
+          spec := black 
+      TRUE 
+        SEQ 
+          -- specular contribution is independent of colour of surface 
+          -- but here we should attenuate according to 't' ( distance 
+          -- ray has travelled) 
+          spec := [ ftree FROM specPtr + n.red FOR 3 ] 
+          spec [0] := spec [0] * object [ o.ks] 
+          spec [1] := spec [1] * object [ o.ks] 
+          spec [2] := spec [2] * object [ o.ks] 
+
+    --*****************************************************************
+    -- modified for transparency mapping 
+
+    IF 
+      fracPtr = nil     -- none transparent object 
+        xmit := black 
+
+      ( (attribute /\ a.tex) <> 0 )      -- transparency mapped object
+        REAL32 r, g, b: 
+        SEQ
+          r, g, b:= map ( nodePtr )
+          IF 
+            ((( r <> z ) OR ( g <> z )) OR ( b <> z ))
+              SEQ  
+                xmit := black
+                             -- none transmitted 
+            TRUE
+              SEQ 
+                xmit := [ ftree FROM fracPtr + n.red FOR 3 ] 
+                xmit [0] := xmit [0] * object [ o.xmitR ] 
+                xmit [1] := xmit [1] * object [ o.xmitG ] 
+                xmit [2] := xmit [2] * object [ o.xmitB ]
+
+      TRUE                                -- transparent object
+        SEQ 
+          xmit := [ ftree FROM fracPtr + n.red FOR 3 ] 
+          xmit [0] := xmit [0] * object [ o.xmitR ] 
+          xmit [1] := xmit [1] * object [ o.xmitG ] 
+          xmit [2] := xmit [2] * object [ o.xmitB ]
+ 
+          -- colour the transmitted light 
+          -- but here we should attenuate according to 't' of ray 
+
+    --****************************************************************     
+
+    -- and mix the contributions 
+     
+    node [ n.red   ] := node [ n.red   ] + ( spec [0] + xmit [0] ) 
+    node [ n.green ] := node [ n.green ] + ( spec [1] + xmit [1] ) 
+    node [ n.blue  ] := node [ n.blue  ] + ( spec [2] + xmit [2] ) 
+: 
+
+-- proc shade       ( VAL INT rootNode )   -- traverses shade tree 
+PROC shade ( VAL INT rootNode ) 
+  --  note on PROC shade 
+  --  Action 
+  --  ------ 
+  -- 
+  --  We enter proc shade with a pointer into the root node of the tree, 
+  --  and exit with 3 10-bit integer values in the root node's r g b fields 
+  -- 
+  --  This proc performs bottom-up shading of the ray intersection tree 
+  -- 
+  --  Its action is equivalent to 
+  -- 
+  --  PROC shade ( VAL INT node ) 
+  --    SEQ 
+  --      IF 
+  --        tree [ node + n.reflect] <> nil 
+  --          shade ( tree [ node + n.reflect]) 
+  --        TRUE 
+  --          SKIP 
+  --      IF 
+  --        tree [ node + n.refract] <> nil 
+  --          shade ( tree [ node + n.refract]) 
+  --        TRUE 
+  --          SKIP 
+  --      shadeNode ( node) 
+  --      mixNode   ( node) 
+  --  : 
+  -- 
+  --  where shadeNode () shades this intersection according to lighting 
+  --        conditions and surface properties 
+  -- 
+  --  and   mixNode () mixes together the node + its children according to the 
+  --        surface transmission / reflectance properties 
+  -- 
+  --}}} 
+  --{{{  shading actions, manipulate state stack 
+  VAL a.stop    IS 0 : 
+  VAL a.refract IS 1 : 
+  VAL a.mix     IS 2 : 
+  VAL a.reflect IS 3 : 
+   
+  -- 
+  -- these are designed so that 
+  -- 
+  --   push2 ( action, node ) 
+  --  and 
+  --   pop2  ( action, node )  do what you expect 
+  -- 
+  -- is equivalent to 
+  -- 
+  -- SEQ 
+  --   c := a 
+  --   d := b 
+  -- 
+  --{{{  declare stack 
+  [(maxDepth + 2) * 2] INT stack : 
+  INT sp : 
+  --}}} 
+  --{{{  proc push2 ( a, b ) 
+  PROC push2 ( VAL INT a,b ) 
+    SEQ 
+      stack [   sp] := a 
+      stack [ sp+1] := b 
+      sp := sp + 2 
+  : 
+  --}}} 
+  --{{{  proc pop2  ( a, b ) 
+  PROC pop2 ( INT a,b ) 
+    SEQ 
+      sp := sp - 2 
+      a  := stack [   sp] 
+      b  := stack [ sp+1] 
+  : 
+  --}}} 
+  --}}} 
+  INT nodePtr, action : 
+  SEQ 
+    --{{{  init 
+    sp      := 0 
+    push2 ( nil, a.stop )          -- pre load stack with 'terminate' action 
+    nodePtr := rootNode 
+    action  := a.reflect 
+    --}}} 
+    WHILE action <> a.stop 
+      --{{{  abbreviate out node, children 
+      node IS [ tree FROM nodePtr FOR nodeSize] : 
+      spec IS node [ n.reflect] : 
+      frac IS node [ n.refract] : 
+      --}}} 
+      IF 
+        --{{{  trying to shade reflected ray 
+        action = a.reflect 
+          IF 
+            spec = nil   -- no reflected ray, shade refracted ray 
+              action := a.refract 
+            frac = nil 
+              SEQ 
+                push2 ( nodePtr, a.mix ) 
+                nodePtr := spec 
+            TRUE 
+              SEQ 
+                push2 ( nodePtr, a.refract )  -- direction to go on return 
+                nodePtr := spec 
+        --}}} 
+        --{{{  no refracted ray, shade it ( leaf node) and bubble up 
+        frac = nil 
+          SEQ 
+            shadeNode   ( nodePtr )      -- shade leaf node 
+            pop2 ( nodePtr, action ) 
+            WHILE action = a.mix         -- all these nodes have had their 
+              SEQ                        -- children shaded, so we can shade 
+                shadeNode   ( nodePtr )  -- and mix them 
+                mixChildren ( nodePtr ) 
+                pop2 ( nodePtr, action ) 
+        
+        --}}} 
+        --{{{  follow refracted ray 
+        TRUE 
+          SEQ 
+            push2 ( nodePtr, a.mix ) 
+            nodePtr := frac 
+            action  := a.reflect 
+        --}}} 
+    --{{{  and desaturate returned node to 10 bits 
+    --{{{  locals 
+    root    IS [ ftree FROM rootNode FOR nodeSize ] : 
+    [nodeSize] INT iroot   RETYPES root : 
+     
+    red     IS root [   n.red] : 
+    green   IS root [ n.green] : 
+    blue    IS root [  n.blue] : 
+     
+    ired    IS iroot [   n.red] : 
+    igreen  IS iroot [ n.green] : 
+    iblue   IS iroot [  n.blue] : 
+     
+    VAL maxC IS 1022.99  (REAL32) :  -- just under 10 bits 
+    REAL32 maxP, fudge : 
+    BOOL desaturate : 
+    --}}} 
+    SEQ 
+      --{{{  work out fudge factor 
+      desaturate := TRUE 
+      IF 
+        red > green 
+          maxP := red 
+        TRUE 
+          maxP := green 
+      IF 
+        maxP > blue 
+          IF 
+            maxP > maxC 
+              fudge := maxC / maxP 
+            TRUE 
+              desaturate := FALSE 
+        blue > maxC 
+          fudge := maxC / blue 
+        TRUE 
+          desaturate := FALSE 
+      --}}} 
+      --{{{  desaturate 
+      IF 
+        desaturate 
+          SEQ 
+            ired   := INT TRUNC (red   * fudge) 
+            igreen := INT TRUNC (green * fudge) 
+            iblue  := INT TRUNC (blue  * fudge) 
+        TRUE 
+          SEQ 
+            ired   := INT TRUNC red 
+            igreen := INT TRUNC green 
+            iblue  := INT TRUNC blue 
+      --}}} 
+    --}}} 
+: 
+--}}} 
+ 
+--{{{  proc buildShadeTree ( INT root, VAL REAL32 x, y ) 
+PROC buildShadeTree ( INT rootNode, VAL REAL32 x, y ) 
+  --{{{  note on buildShadeTree 
+  -- 
+  -- This is a fairly complex piece of code, and isnt obvious. 
+  -- 
+  -- buildShadeTree is the recursive guts of the ray tracer, performing 
+  -- reflection / refraction where necessary. 
+  -- 
+  -- we build the tree breadth first rather than depth first, hence 
+  -- maintaining a balanced tree. To do this we must maintain a linked 
+  -- list of active leaf nodes during the build process 
+  -- 
+  -- We walk down the linked list of leaf nodes at tree level N, 
+  -- chaining out these leaf nodes whilst constructing a new linked list 
+  -- of leaf nodes for level N+1. 
+  -- 
+  -- PROC buildNode ... 
+  -- 
+  -- intoNode  is passed as a location in the tree, and can thus be assigned 
+  -- 
+  -- e.g tree [ prev + n.next] 
+  -- 
+  -- outofNode is a variable POINTER into the tree, and must be indirected 
+  -- 
+  -- e.g node + n.next 
+  -- 
+  -- On exiting buildNode outofNode has been updated to point to the location 
+  -- in the tree which should be passed as 'intoNode' for the next instance 
+  -- 
+  --}}} 
+  --{{{  proc evolveNode 
+  PROC evolveNode ( INT intoNode, outofNode, nodePtr, spawn ) 
+    SEQ 
+      sceneSect ( nodePtr, FALSE ) -- NOT casting shadow rays 
+      node IS [ tree FROM nodePtr FOR nodeSize ] :  -- integer node 
+      SEQ 
+        IF 
+          --{{{  no intersection at this node 
+          node [ n.objptr] = nil 
+            spawn := 0 
+          --}}} 
+          --{{{  intersection, reflect and refract if necessary 
+          TRUE 
+            --{{{  locals 
+             
+            VAL  objptr IS node [ n.objptr] : 
+            VAL  attr   IS worldModel [ objptr + (o.attr  + 1)] : -- skip size 
+             
+            REAL32 Vprime : 
+            [3] REAL32 Vvec : 
+            BOOL tmap : --******** 
+            BOOL flect, signFlip, tIR : 
+            INT  spec : 
+            --}}} 
+            SEQ            -- transparency mapped object
+              --**************************************************
+              IF 
+                ( (attr /\ a.tex) <> 0 )  AND (( attr /\ a.frac ) <> 0 )
+                  REAL32 r, g, b: 
+                  SEQ
+                    r, g, b:= map ( nodePtr )
+                    IF 
+                      ((( r <> z ) OR ( g <> z )) OR ( b <> z ))
+                        tmap := TRUE
+                      TRUE
+                        tmap := FALSE 
+              --***************************************************
+              IF 
+                --{{{  reflective 
+                ((attr /\ a.spec) <> 0 )  AND NOT ( tmap )
+                  SEQ 
+                    claim  ( spec, rt.spec ) 
+                    node [ n.reflect ] := spec 
+                    intoNode := spec         -- chain me into list of leaves 
+                    reflectRay ( spec, nodePtr, Vprime, Vvec, signFlip ) 
+                    flect := TRUE 
+                --}}} 
+                --{{{  matte 
+                TRUE 
+                  flect := FALSE 
+                --}}} 
+              IF 
+                --{{{  transparent 
+                flect AND ((attr /\ a.frac) <> 0) 
+                  INT frac : 
+                  SEQ 
+                    claim ( frac, rt.frac ) 
+                    refractRay ( frac, nodePtr, Vprime, Vvec, signFlip, tIR ) 
+                    IF 
+                      tIR   -- total internal reflection 
+                        SEQ 
+                          outofNode := spec + n.next  -- return pointer into tree 
+                          spawn := 1 
+                      TRUE 
+                        SEQ 
+                          node [ n.refract ] := frac 
+                          tree [ spec + n.next] := frac 
+                          spawn := 2 
+                          outofNode := frac + n.next 
+                --}}} 
+                --{{{  opaque 
+                flect 
+                  SEQ 
+                    outofNode := spec + n.next  -- return pointer into tree 
+                    spawn := 1 
+                TRUE 
+                  spawn := 0 
+                --}}} 
+          --}}} 
+  : 
+  --}}} 
+  INT head : 
+  --{{{  proc evolveTree  ( INT newNodes ) 
+  PROC evolveTree ( INT nodesAdded  ) 
+    INT spawn, node, next, prev : 
+    SEQ 
+      node  := head 
+      next  := node + n.next 
+      evolveNode ( head, next, node, nodesAdded ) 
+      WHILE tree [ node + n.next] <> nil 
+        SEQ 
+          prev := next 
+          next := node + n.next 
+          node := tree [ next] 
+          evolveNode ( tree [ prev], next, node, spawn ) 
+          nodesAdded := nodesAdded + spawn 
+      tree [ next] := nil 
+  : 
+  --}}} 
+  --{{{  proc createRay   ( ray, x, y ) 
+  PROC createRay ( VAL INT rootRay, VAL REAL32 x, y ) 
+    -- 
+    --  takes an (x, y) in screen space, floating point and turns it into 
+    --  an (x,y,z) (dx,dy,dz) vector 
+    -- 
+    node IS [ ftree FROM rootRay FOR nodeSize ] : 
+    REAL32 scrx, scry, hyp : 
+    SEQ 
+      --{{{  create startx y z 
+       
+      scrx := 512.0 (REAL32) - x 
+      scry := 512.0 (REAL32) - y 
+       
+      node [ n.startx] := screenOrg [0] + 
+                        ((scrx * screendX [0]) + 
+                         (scry * screendY [0])) 
+       
+      node [ n.starty] := screenOrg [1] + 
+                        ((scrx * screendX [1]) + 
+                         (scry * screendY [1])) 
+       
+      node [ n.startz] := screenOrg [2] + 
+                        ((scrx * screendX [2]) + 
+                         (scry * screendY [2])) 
+      --}}} 
+      --{{{  create directionx y z 
+       
+      node [ n.dx] := pinhole [0] - node [ n.startx] 
+      node [ n.dy] := pinhole [1] - node [ n.starty] 
+      node [ n.dz] := pinhole [2] - node [ n.startz] 
+      normalize ( [ node FROM n.dx FOR 3 ], hyp ) 
+      --}}} 
+  : 
+  --}}} 
+  INT newNodes, nodes, depth : 
+  SEQ 
+    --{{{  initialize root ray 
+    freeNode := 0                     -- initialize tree 
+    nodes    := 0 
+    depth    := 1 
+    claim     ( rootNode, rt.root )    -- get root ray 
+    createRay ( rootNode, x, y    )    -- build direction cosines etc. 
+    head := rootNode                   -- init linked list of leaves 
+    tree [ rootNode + n.next] := nil   -- close linked list 
+    --}}} 
+    evolveTree ( newNodes ) 
+    WHILE (depth < maxDepth) AND (newNodes <> 0) 
+      SEQ 
+        nodes := nodes + newNodes 
+        depth := depth + 1 
+        evolveTree ( newNodes )
+
+: 
+--}}} 

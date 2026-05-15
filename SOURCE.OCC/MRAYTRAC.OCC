@@ -1,0 +1,450 @@
+-- Raytracer for any but last transputer in necklace
+--
+-- texture map & Image facility added by G Churchouse 1990
+--
+#OPTION "A"
+
+#USE "snglmath.lib"
+#INCLUDE "mathvals.inc"
+#INCLUDE "track.inc"
+#USE "track.lib" -- SC monitoring
+
+PROC rayTrace   ( CHAN OF ANY fromPrev,      toPrev,
+                              fromNext,      toNext,
+                  VAL INT     me, monitoring, crushed ) 
+
+  #INCLUDE "define.inc" -- define constants, tree, world model, supersample grid
+  --{{{  proc throughPut
+  PROC throughPut ( [1024] BYTE work, [256] INT int.buffer,
+                    CHAN OF ANY fromPrev,       toNext,
+                                toRenderer,     topipesender,
+                                toptchsender,   fromptchsender )
+
+                -- toNext facility added to permit image transfer easier
+    --{{{  VARs
+    --{{{  DEFs for state 
+     
+    VAL free              IS 0 : 
+    VAL busy.unbuffered   IS 1 :
+    VAL unbusy.buffered   IS 2 :
+    VAL busy.buffered     IS 3 :
+     
+    --}}} 
+    --{{{  locals 
+     
+    INT state, tag : 
+    INT x, y, size, kick : 
+    INT buffa, buffb :
+    [1024] BYTE patch  :
+    --}}} 
+    --}}} 
+  
+    WHILE TRUE
+      SEQ
+        state := free
+        WHILE TRUE
+          ALT
+            --{{{  recieve data from previous worker
+            fromPrev ? tag 
+              IF 
+                --{{{  tag = c.render 
+                tag = c.render 
+                
+                  INT a, b : 
+                
+                  SEQ 
+                
+                    fromPrev ? a ; b
+                
+                    IF
+                      state = free
+                        SEQ
+                          toptchsender ! tag ; a ; b
+                          state := busy.unbuffered
+                      state = busy.unbuffered
+                        SEQ
+                          buffa := a
+                          buffb := b
+                          state := busy.buffered
+                      state = busy.buffered
+                        SEQ
+                          topipesender ! tag ; a ; b
+                      TRUE
+                        SKIP
+                --}}} 
+                --{{{  tag = c.patch
+                tag = c.patch
+                  INT a,b :
+                
+                  SEQ
+                    fromPrev ? a ; b  ; patch
+                    topipesender ! tag ; a ; b ; patch
+                --}}}
+                --********************************************************************************** 
+
+                --{{{  tag = c.runData OR c.object OR c.light OR c.texture 
+                (tag = c.runData) OR ( tag = c.object ) OR ( tag = c.light) OR ( tag = c.texture )
+                  SEQ 
+                    fromPrev ? size; [ int.buffer FROM 0 FOR size ] 
+                    topipesender ! tag; size; [ int.buffer FROM 0 FOR size ] 
+                    toRenderer ! tag; size; [ int.buffer FROM 0 FOR size ]
+                --}}}
+                        -- texture map info passed as any other object
+  
+                ( tag = c.image.data )           -- receive a chunk of the image
+                  INT size:
+                  SEQ                            -- store block in image store  & pass it on to next
+                    fromPrev ? size ; [ image FROM image.pointer FOR size ]
+                    toNext ! tag ; size ; 
+                             [ image FROM image.pointer FOR size ]
+                    image.pointer := image.pointer + size
+                                                 -- advance store pointer
+
+                ( tag = c.image.info )          -- receive image header info
+                  INT size:
+                  SEQ
+                    fromPrev ? size ;           -- get, store & retransmit info
+                           [ image.info[image.index] FROM 0 FOR size ]
+                    toNext !  tag ; size; 
+                           [ image.info[image.index] FROM 0 FOR size ]
+                    image.info[image.index][i.start]:= image.pointer
+                                                -- current store pointer is image start
+                                                -- ( header preceeds image )
+                    image.index := image.index + 1
+                                                -- advance image pointer
+
+                ( tag = c.image.clear )
+                  SEQ
+                    image.index := 0            -- reset pointers
+                    image.pointer := 0
+                    toNext ! tag
+                           
+                --*********************************************************************************
+                --{{{  tag = c.stop
+                tag = c.stop
+                  SEQ
+                    topipesender ! tag
+                    toRenderer ! tag
+                --}}} 
+                --{{{  TRUE
+                TRUE
+                  SKIP
+                --}}} 
+            --}}} 
+            --{{{  recieve notification from patch maker
+            fromptchsender ? kick
+              IF
+                state = busy.buffered
+                  SEQ
+                    toptchsender ! c.render ; buffa ; buffb
+                    state := busy.unbuffered
+                state = busy.unbuffered
+                  SEQ
+                    state := free
+                TRUE
+                  SKIP
+            --}}} 
+  : 
+  --}}} 
+  --{{{  proc patch sender
+  PROC patchsender ( CHAN OF ANY toRend,   fromRend,
+                                 fromThro, toThro,
+                                 toPipe             )
+    --{{{  vars
+    VAL c.kick IS 1 :
+    [1024] BYTE patch :
+    INT rendx,rendy,cbx,cby,tag,a,b :
+    --}}} 
+  
+    WHILE TRUE
+      SEQ
+  
+        fromThro ? tag ; b ; a
+        rendx := b*patchsize
+        rendy := a*patchsize
+        cbx := b*patchsize
+        IF
+          crushed = patch.crush
+            cby := (27-a)*patchsize
+          crushed = patch.full
+            SEQ
+              cby := (15-(a-8))*patchsize
+              cbx := (b-5)*patchsize
+        toRend ! tag ; rendx ; rendy
+        fromRend ? tag ; rendx ; rendy ; patch
+        toPipe ! tag ; cbx ; cby ; patch
+        toThro ! c.kick
+  :
+  --}}} 
+  --{{{  proc sendtopipe
+  PROC sendtopipe ( CHAN OF ANY fromcosend, fromThro, Outtopipe )
+  
+    --{{{  vars
+    INT a,b,tag,size :
+    [1024] BYTE patch :
+    [256] INT int.buffer :
+    --}}} 
+  
+  
+    WHILE TRUE
+      PRI ALT
+        fromThro ? tag
+          IF
+            --{{{  tag = c.patch
+            tag = c.patch
+              SEQ
+                fromThro ? a ; b ; patch
+                Outtopipe ! tag ; a ; b ; patch
+            --}}} 
+            --{{{  tag = c.render
+            tag = c.render
+              SEQ
+                fromThro ? a ; b
+                Outtopipe ! tag ; a ; b
+            --}}} 
+
+            --********************************************************************************
+            --{{{  tag = world data     
+            (tag = c.runData) OR ( tag = c.object ) OR ( tag = c.light) OR ( tag = c.texture )  
+              SEQ 
+                fromThro ? size; [ int.buffer FROM 0 FOR size ] 
+                Outtopipe ! tag; size; [ int.buffer FROM 0 FOR size ]
+            --}}} 
+            -- pass object to next     
+            --********************************************************************************
+
+            --{{{  tag = c.stop
+            tag = c.stop
+              Outtopipe ! tag
+            --}}} 
+            --{{{  TRUE
+            TRUE
+              SKIP
+            --}}} 
+  
+        fromcosend ? tag ; a ; b ; patch
+          SEQ
+            Outtopipe ! tag ; a ; b ; patch
+  :
+  
+  --}}} 
+  --{{{  proc renderer
+  #INCLUDE "declare.inc" -- declare global vectors 
+  --{{{  proc renderer 
+  
+  PROC renderer ( CHAN OF ANY workIn, pixelsOut,
+                  CHAN OF ANY monitor.data,
+                  VAL INT me, VAL BOOL monitoring.off ) 
+  
+    #INCLUDE "abbreviations.inc" -- abbreviations
+   
+    #INCLUDE "librarie.occ"  -- libraries 
+    #INCLUDE "reflect.occ"   -- reflect
+    #INCLUDE "octree.occ"    -- octree routines
+    #INCLUDE "intersect.occ" -- intrsect
+    #INCLUDE "Mapping.occ"   -- mapping
+    #INCLUDE "shading.occ"   -- shading
+    #INCLUDE "rendpix.occ"   -- rendPix
+   
+    --{{{  control variables 
+    VAL ticksPerSecond IS 625000 / 64 :  -- lo priority 
+    VAL running IS 0 :
+    VAL shutdown IS 1 :
+    INT command, status : 
+    INT nobj, nlight, secs, ticks, then : 
+    TIMER TIME : 
+    --}}} 
+  
+    WHILE TRUE
+      SEQ 
+        --{{{  init 
+        secs    := 0 
+        ticks   := 0 
+        TIME ? then 
+        nrays   := 0 
+        nobj    := 0 
+        nlight  := 0 
+        command := 0         -- clear command for when i move to bytes 
+        world.p := 0         -- empty world model 
+        light.p := 0         -- and lights list 
+        mess.p  := 0         -- clear debug message 
+        status  := running
+        workIn ? command     -- (eventually) pull in 1 byte 
+        --}}} 
+        WHILE ( status = running )
+          --{{{  action on command 
+          SEQ 
+            IF 
+              --{{{  command = c.render     render a patch of screen 
+              command = c.render 
+                INT x0, y0 : 
+                SEQ 
+                  --{{{  lights on
+                  mem.error := 0
+                  --}}} 
+                  --{{{  pull in x y
+                  workIn ? x0; y0 
+                  --}}} 
+                  --{{{  clear sub-pixel grid 
+                  IF 
+                    renderingMode = m.adaptive 
+                      initWORDvec ( rawSamples, notRendered, gridSize * gridSize ) 
+                    TRUE 
+                      SKIP 
+                  --}}} 
+                  --{{{  render all pixels 
+                  SEQ x = 0 FOR 32
+                    SEQ y = 0 FOR 32
+                      renderPixels ( x0, y0, x, (31 - y), samples, colours [y][x], 
+                                     32, renderingMode, (x=0) AND (y=0))
+                  --}}} 
+                  --{{{  fire out pixels 
+                  pixelsOut ! c.patch ; x0 ; y0 ; colours
+                  --}}} 
+                  --{{{  lights off
+                  clear.error := '0'
+                  --}}} 
+              --}}} 
+              --{{{  command = c.object     input object descriptor 
+              command = c.object 
+                SEQ 
+                  nobj := nobj + 1 
+                  workIn ? worldModel [ world.p]; 
+                         [ worldModel FROM world.p + 1 FOR worldModel [ world.p]] 
+                  world.p := world.p + (worldModel [ world.p] + 1) 
+              --}}} 
+
+              --************************************************************
+              --  command = c.texture     input mapping descriptor
+ 
+              command = c.texture
+                SEQ 
+                  INT irrelevant:
+                  [texture.size] INT tex.descriptor:
+                  SEQ      
+                    workIn ? irrelevant ; tex.descriptor
+                    VAL REAL32 findex RETYPES tex.descriptor[ tex.index ]: 
+                    VAL index IS INT TRUNC ( findex ):
+                    texmaps[ index ] := tex.descriptor
+
+                        -- store descriptor in array as indicated 
+                        -- by descriptor identity ( user specified )
+              --************************************************************
+
+ 
+              --{{{  command = c.light      input light descriptor 
+              command = c.light 
+                REAL32 hyp : 
+                SEQ 
+                  nlight := nlight + 1 
+                  workIn ? lights [ light.p] ; 
+                         [ lights FROM light.p + 1 FOR lights [ light.p]] 
+                  normalize ( [ flights FROM light.p + (l.dx + 1) FOR 3 ], hyp ) 
+                  light.p := light.p + (lights [ light.p] + 1) 
+              --}}} 
+              --{{{  command = c.runData    input info and prepare to render 
+              command = c.runData 
+                INT size : 
+                SEQ 
+                  workIn ? size; [ runData FROM 0 FOR size ] 
+                  lights     [ light.p] := nil 
+                  worldModel [ world.p] := nil 
+              --}}} 
+              --{{{  command = c.stop
+              command = c.stop
+                status := shutdown
+              --}}} 
+              --{{{  bad command 
+              TRUE 
+                SKIP 
+              --}}} 
+            --{{{  update secs 
+            INT now, delay : 
+            SEQ 
+              TIME ? now 
+              delay := now MINUS then 
+              IF 
+                delay > ticksPerSecond 
+                  SEQ 
+                    secs  := secs + (delay / ticksPerSecond) 
+                    ticks := delay \ ticksPerSecond 
+                    then  := now PLUS ticks 
+                TRUE 
+                  SKIP
+            --}}} 
+          
+            IF
+              status = running
+                workIn ? command
+              TRUE
+                SKIP
+          --}}} 
+  : 
+  --}}} 
+  --}}} 
+  --F monitoring
+
+  --{{{  declarations
+  CHAN OF ANY toRenderer, fromRenderer :
+  CHAN OF ANY Coords, throtopipe, patchtopipe, kicker :
+  CHAN OF ANY monitor.data :
+  VAL switch.off.monitor IS 0 :
+  BOOL monitoring.off :
+  [4][1024] BYTE buffers :
+  [256] INT int.buffer :
+  --}}} 
+
+  SEQ
+
+    --{{{  inits
+    --**************************** 
+    -- initiailise image pointers     
+  
+    image.pointer := 0
+    image.index   := 0 
+
+    --****************************    
+
+    --{{{  set up dither table
+    dither[0][0][0] := 0
+    dither[0][0][1] := 0
+    dither[0][1][0] := 0
+    dither[0][1][1] := 0
+    
+    dither[1][0][0] := 0
+    dither[1][0][1] := 1
+    dither[1][1][0] := 0
+    dither[1][1][1] := 0
+    
+    dither[2][0][0] := 0
+    dither[2][0][1] := 1
+    dither[2][1][0] := 1
+    dither[2][1][1] := 0
+    
+    dither[3][0][0] := 1
+    dither[3][0][1] := 1
+    dither[3][1][0] := 1
+    dither[3][1][1] := 0
+
+    monitoring.off := (monitoring = switch.off.monitor)
+
+    WHILE TRUE
+      PRI PAR
+        PAR
+          -- throughput
+          throughPut  ( buffers [0], int.buffer,
+                        fromPrev,    toNext,
+                        toRenderer,  throtopipe,
+                        Coords,      kicker      )
+          -- patch sender
+          patchsender ( toRenderer, fromRenderer,
+                        Coords, kicker, patchtopipe )
+          -- send to pipe
+          sendtopipe ( patchtopipe, throtopipe, toNext )
+        PAR
+          -- renderer
+          renderer    ( toRenderer, fromRenderer, monitor.data,
+                        me, monitoring.off ) 
+          -- monitoring
+          Rack.To.Bus ( monitor.data )
+: 

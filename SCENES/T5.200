@@ -1,0 +1,110 @@
+* apollo command module in space *
+* load moonground image or else you will get stripes for the moon *
+* G Churchouse 1990 *
+**
+* environment map *
+te:             identity=1,     method=12,      image=1,
+                cx=0.0,         cy=0.0,         cz=2000.0,
+                rx=0.0,         ry=0.0,         rz=0.0,
+                size=30.0,      scale=10000.0!
+* nose *
+co,shHt:        red=0.99,       green=0.99,     blue=0.99,
+                shine=0.09,     gloss=0.99,
+                pointx=30.0,    pointy=0.0,     pointz=2000.0,
+                basex=0.0,      basey=0.0,      basez=2000.0,
+                radius=30.0,    mapping=1!
+* main body *
+cy,shHt:        Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.59,     Gloss=0.99,
+                firstx=0.0,     firsty=0.0,     firstz=2000.0,
+                secondx=-60.0,  secondy=0.0,    secondz=2000.0,
+                radius=30.0,    mapping=1!
+**
+cy,st:          Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.09,     Gloss=0.99,
+                firstx=-60.0,   firsty=0.0,     firstz=2000.0,
+                secondx=-80.0,  secondy=0.0,    secondz=2000.0,
+                radius=30.0,    mapping=2!
+te:             identity=2,     method=7,       image=-1,
+                cx=-70.0,       cy=0.0,         cz=2000.0,
+                rx=0.0,         ry=0.0,         rz=90.0,
+                size=100.0,     scale=1.0!
+* engine nozzle *
+co,s:           red=0.1,        green=0.1,      blue=0.1,
+                shine=0.0,      gloss=0.99,
+                pointx=-40.0,   pointy=0.0,     pointz=2000.0,
+                basex=-120.0,   basey=0.0,      basez=2000.0,
+                radius=20.0,    mapping=0!
+* saturn *
+sp,st:          red=0.00,       green=0.99,     blue=0.99,
+                shine=0.0,      gloss=0.9,      radius=10.0,
+                firstx=70.0,    firsty=80.0,    firstz=2200.0,
+                mapping=3!
+te:             identity=3,     method=1,       image=-9,
+                cx=70.0,        cy=80.0,        cz=2200.0,
+                rx=0.0,         ry=0.0,         rz=0.0,
+                size=0.1,       scale=9.0!
+rg,s:           Red=0.69,       Green=0.0,      Blue=0.99,
+                Shine=0.09,     Gloss=0.05,
+                firstx=70.0,    firsty=80.0,    firstz=2200.0,
+                secondx=80.0,   secondy=80.0,   secondz=2200.0,
+                thirdx=70.0,    thirdy=78.0,    thirdz=2190.0,
+                Inner=12.0,      outer=24.0,
+                mapping=0!
+* planet *
+sp,st:          red=0.00,       green=0.99,     blue=0.99,
+                shine=0.0,      gloss=0.0,      radius=140.0,
+                firstx=70.0,    firsty=-180.0,  firstz=2000.0,
+                mapping=4!
+te:             identity=4,     method=1,       image=-8,
+                cx=70.0,        cy=-180.0,      cz=2000.0,
+                rx=0.0,         ry=0.0,         rz=90.0,
+                size=0.1,       scale=9.0!
+**
+* lander *
+* link *
+cy,shHt:        Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.99,     Gloss=0.99,
+                firstx=20.0,    firsty=0.0,     firstz=2000.0,
+                secondx=40.0,   secondy=0.0,    secondz=2000.0,
+                radius=10.0,    mapping=1!
+* nose *
+co,st:          red=0.99,       green=0.99,     blue=0.99,
+                shine=0.59,     gloss=0.99,
+                pointx=30.0,    pointy=0.0,     pointz=2000.0,
+                basex=70.0,     basey=0.0,      basez=2000.0,
+                radius=30.0,    mapping=5!
+te:             identity=5,     method=7,       image=-3,
+                cx=50.0,        cy=0.0,         cz=2000.0,
+                rx=0.0,         ry=0.0,         rz=90.0,
+                size=30.0,      scale=1.0!
+* body *
+cy,st:          Red=0.99,       Green=0.99,     Blue=0.99,
+                Shine=0.09,     Gloss=0.99,
+                firstx=70.0,    firsty=0.0,     firstz=2000.0,
+                secondx=100.0,  secondy=0.0,    secondz=2000.0,
+                radius=30.0,    mapping=9!
+te:             identity=9,     method=7,       image=-10,
+                cx=85.0,        cy=0.0,         cz=2000.0,
+                rx=90.0,        ry=90.0,        rz=0.0,
+                size=30.0,      scale=4.0!
+* engine nozzles *
+co,s:           red=0.1,        green=0.1,      blue=0.1,
+                shine=0.0,      gloss=0.99,
+                pointx=95.0,    pointy=0.0,     pointz=2000.0,
+                basex=110.0,    basey=0.0,      basez=2000.0,
+                radius=10.0,    mapping=0!
+co,s:           red=0.1,        green=0.1,      blue=0.1,
+                shine=0.0,      gloss=0.99,
+                pointx=95.0,    pointy=20.0,    pointz=2000.0,
+                basex=110.0,    basey=20.0,     basez=2000.0,
+                radius=10.0,    mapping=0!
+co,s:           red=0.1,        green=0.1,      blue=0.1,
+                shine=0.0,      gloss=0.99,
+                pointx=95.0,    pointy=-20.0,   pointz=2000.0,
+                basex=110.0,    basey=-20.0,    basez=2000.0,
+                radius=10.0,    mapping=0!
+li:r=500.00,500.00,500.00,100.0,1000.0,-1000.0!
+rd,d,32,2:250.0,250.0,250.0,0.0,0.0,-150.0,0.5,0.0,0.0,0.0,0.5,0.0,0.0,-10.0,1024.0!
+E!
+**

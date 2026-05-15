@@ -1,0 +1,260 @@
+* snooker table *
+* G Churchouse 1990 *
+**
+* green baize *
+pl,01,z:        Red=0.0,        Green=0.99,     Blue=0.0,
+                Shine=0.1,      Gloss=0.9,
+                X=-160.0,       Y=-120.0,       Z=2005.0,
+                sizeX=320.0,    sizeY=240.0,    sizeZ=0.0,
+                mapping=0!
+* wood frame *
+bx,st:          Red=0.00,       Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.5,
+                cX=-155.0,      cY=0.0,         cZ=2000.0,
+                width=10.0,     height=240.0,   depth=10.0,
+                rot_x=0.0,      rot_y=0.0,      rot_z=0.0,
+                mapping=1!
+bx,st:          Red=0.00,       Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.5,
+                cX=155.0,       cY=0.0,         cZ=2000.0,
+                width=10.0,     height=240.0,   depth=10.0,
+                rot_x=0.0,      rot_y=0.0,      rot_z=0.0,
+                mapping=1!
+bx,st:          Red=0.00,       Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.5,
+                cX=0.0,         cY=-115.0,      cZ=2000.0,
+                width=320.0,    height=10.0,    depth=10.0,
+                rot_x=0.0,      rot_y=0.0,      rot_z=0.0,
+                mapping=1!
+bx,st:          Red=0.00,       Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.5,
+                cX=0.0,         cY=115.0,       cZ=2000.0,
+                width=320.0,    height=10.0,    depth=10.0,
+                rot_x=0.0,      rot_y=0.0,      rot_z=0.0,
+                mapping=1!
+te:             identity=1,     method=1,       image=-7,
+                cx=0.0,         cy=0.0,         cz=2000.0,
+                rx=0.0,         ry=90.0,        rz=90.0,
+                size=0.1,       scale=0.05!
+* cusions *
+bx,s:           Red=0.00,       Green=0.99,     Blue=0.0,
+                Shine=0.1,      Gloss=0.9,
+                cX=-140.0,      cY=0.0,         cZ=1999.0,
+                width=20.0,     height=220.0,   depth=8.0,
+                rot_x=0.0,      rot_y=0.0,      rot_z=0.0,
+                mapping=0!
+bx,s:           Red=0.00,       Green=0.99,     Blue=0.0,
+                Shine=0.1,      Gloss=0.9,
+                cX=140.0,       cY=0.0,         cZ=1999.0,
+                width=20.0,     height=220.0,   depth=8.0,
+                rot_x=0.0,      rot_y=0.0,      rot_z=0.0,
+                mapping=0!
+bx,s:           Red=0.00,       Green=0.99,     Blue=0.0,
+                Shine=0.1,      Gloss=0.9,
+                cX=0.0,         cY=100.0,      cZ=1999.0,
+                width=300.0,    height=20.0,    depth=8.0,
+                rot_x=0.0,      rot_y=0.0,      rot_z=0.0,
+                mapping=0!
+bx,s:           Red=0.00,       Green=0.99,     Blue=0.0,
+                Shine=0.1,      Gloss=0.9,
+                cX=0.0,         cY=-100.0,      cZ=1999.0,
+                width=300.0,    height=20.0,    depth=8.0,
+                rot_x=0.0,      rot_y=0.0,      rot_z=0.0,
+                mapping=0!
+* the baulk line *
+cy,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.9,
+                firstx=-70.0,   firsty=-90.0,   firstz=2005.0,
+                secondx=-70.0,  secondy=90.0,   secondz=2005.0,
+                radius=1.0,     mapping=0!
+* the D , comdination of ring & mapping *
+rg,st:          Red=0.0,        Green=0.99,     Blue=0.0,
+                Shine=0.0,      Gloss=0.5,
+                firstx=-70.0,   firsty=0.0,     firstz=2004.5,
+                secondx=-70.0,  secondy=10.0,   secondz=2004.5,
+                thirdx=-60.0,   thirdy=0.0,     thirdz=2004.5,
+                Inner=30.0,     outer=31.0,
+                mapping=2!
+te:             identity=2,     method=1,       image=-15,
+                cx=-70.0,       cy=0.0,         cz=2004.5,
+                rx=0.0,         ry=90.0,        rz=0.0,
+                size=1.0,       scale=1.0!
+* yellow *
+sp,s:           red=0.99,       green=0.99,     blue=0.00,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=-70.0,   firsty=-30.0,   firstz=2000.0,
+                mapping=0!
+* brown *
+sp,s:           red=0.75,       green=0.60,     blue=0.15,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=-70.0,   firsty=0.0,     firstz=2000.0,
+                mapping=0!
+* green *
+sp,s:           red=0.0,        green=0.9,      blue=0.0,
+                shine=0.79,     gloss=0.99,     radius=5.0,
+                firstx=-70.0,   firsty=30.0,   firstz=2000.0,
+                mapping=0!
+* blue *
+sp,s:           red=0.0,        green=0.0,      blue=0.8,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=0.0,     firsty=0.0,     firstz=2000.0,
+                mapping=0!
+* pink *
+sp,s:           red=0.99,       green=0.0,      blue=0.6,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=40.0,    firsty=0.0,     firstz=2000.0,
+                mapping=0!
+* black *
+sp,s:           red=0.0,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=105.0,   firsty=0.0,     firstz=2000.0,
+                mapping=0!
+* reds *
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=50.0,    firsty=0.0,     firstz=2000.0,
+                mapping=0!
+**
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=60.0,    firsty=5.0,     firstz=2000.0,
+                mapping=0!
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=60.0,    firsty=-5.0,    firstz=2000.0,
+                mapping=0!
+**
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=70.0,    firsty=-10.0,   firstz=2000.0,
+                mapping=0!
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=70.0,    firsty=0.0,     firstz=2000.0,
+                mapping=0!
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=70.0,    firsty=10.0,    firstz=2000.0,
+                mapping=0!
+**
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=80.0,    firsty=-5.0,    firstz=2000.0,
+                mapping=0!
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=80.0,    firsty=-15.0,   firstz=2000.0,
+                mapping=0!
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=80.0,    firsty=5.0,     firstz=2000.0,
+                mapping=0!
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=80.0,    firsty=15.0,    firstz=2000.0,
+                mapping=0!
+**
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=90.0,    firsty=0.0,     firstz=2000.0,
+                mapping=0!
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=90.0,    firsty=-10.0,   firstz=2000.0,
+                mapping=0!
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=90.0,    firsty=-20.0,   firstz=2000.0,
+                mapping=0!
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=90.0,    firsty=10.0,    firstz=2000.0,
+                mapping=0!
+sp,s:           red=0.8,        green=0.0,      blue=0.0,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=90.0,    firsty=20.0,    firstz=2000.0,
+                mapping=0!
+* white *
+sp,s:           red=0.9,        green=0.9,      blue=0.9,
+                shine=0.99,     gloss=0.99,     radius=5.0,
+                firstx=-85.0,   firsty=-20.0,   firstz=2000.0,
+                mapping=0!
+* pockets *
+cy,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.0,
+                firstx=-130.0,  firsty=-90.0,   firstz=1995.0,
+                secondx=-130.0, secondy=-90.0,  secondz=2005.0,
+                radius=10.0,    mapping=0!
+cy,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.0,
+                firstx=-130.0,  firsty=90.0,    firstz=1995.0,
+                secondx=-130.0, secondy=90.0,   secondz=2005.0,
+                radius=10.0,    mapping=0!
+cy,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.0,
+                firstx=130.0,   firsty=-90.0,   firstz=1995.0,
+                secondx=130.0,  secondy=-90.0,  secondz=2005.0,
+                radius=10.0,    mapping=0!
+cy,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.0,
+                firstx=130.0,   firsty=90.0,    firstz=1995.0,
+                secondx=130.0,  secondy=90.0,   secondz=2005.0,
+                radius=10.0,    mapping=0!
+**
+cy,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.0,
+                firstx=0.0,     firsty=92.0,    firstz=1995.0,
+                secondx=0.0,    secondy=92.0,   secondz=2005.0,
+                radius=10.0,    mapping=0!
+cy,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.0,
+                firstx=0.0,     firsty=-92.0,   firstz=1995.0,
+                secondx=0.0,    secondy=-92.0,  secondz=2005.0,
+                radius=10.0,    mapping=0!
+**
+rg,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.0,
+                firstx=-130.0,  firsty=90.0,    firstz=1994.0,
+                secondx=-130.0, secondy=100.0,  secondz=1994.0,
+                thirdx=-120.0,  thirdy=90.0,    thirdz=1994.0,
+                Inner=0.0,      outer=10.0,
+                mapping=0!
+rg,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.0,
+                firstx=130.0,   firsty=90.0,    firstz=1994.0,
+                secondx=130.0,  secondy=100.0,  secondz=1994.0,
+                thirdx=140.0,   thirdy=90.0,    thirdz=1994.0,
+                Inner=0.0,      outer=10.0,
+                mapping=0!
+rg,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.0,
+                firstx=-130.0,  firsty=-90.0,   firstz=1994.0,
+                secondx=-130.0, secondy=-80.0,  secondz=1994.0,
+                thirdx=-120.0,  thirdy=-90.0,   thirdz=1994.0,
+                Inner=0.0,      outer=10.0,
+                mapping=0!
+rg,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.0,
+                firstx=130.0,   firsty=-90.0,   firstz=1994.0,
+                secondx=130.0,  secondy=-80.0,  secondz=1994.0,
+                thirdx=140.0,   thirdy=-90.0,   thirdz=1994.0,
+                Inner=0.0,      outer=10.0,
+                mapping=0!
+rg,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.0,
+                firstx=0.0,     firsty=-92.0,   firstz=1994.0,
+                secondx=0.0,    secondy=-80.0,  secondz=1994.0,
+                thirdx=10.0,    thirdy=-92.0,   thirdz=1994.0,
+                Inner=0.0,      outer=10.0,
+                mapping=0!
+rg,s:           Red=0.0,        Green=0.0,      Blue=0.0,
+                Shine=0.0,      Gloss=0.0,
+                firstx=0.0,     firsty=92.0,    firstz=1994.0,
+                secondx=0.0,    secondy=100.0,  secondz=1994.0,
+                thirdx=10.0,    thirdy=92.0,    thirdz=1994.0,
+                Inner=0.0,      outer=10.0,
+                mapping=0!
+* lights *
+li:r=500.00,500.00,500.00,0.0,0.0,-1000.0!
+rd,d,32,2:250.0,250.0,250.0,0.0,0.0,-150.0,0.5,0.0,0.0,0.0,0.5,0.0,0.0,0.0,890.0!
+E!

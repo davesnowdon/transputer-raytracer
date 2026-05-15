@@ -1,0 +1,74 @@
+--{F ColourBoardController
+PROC CBcontrol (CHAN OF ANY fromRack, toRack, VAL INT crushed )
+
+  --{  declarations
+  VAL  length   IS  #100000  :
+  [length]BYTE  mem          :
+  [1024]BYTE    patch        :
+  PLACE mem     AT  #0100000 :
+  INT x,y,tag                :
+  VAL c.patch IS 4           :
+  VAL patch.full IS 0        :
+  VAL patch.crushed IS 1     :
+  VAL patchsize IS 32        :
+  --}
+  --{  PROC dispatchcrush ( crushed patch )
+  PROC dispatchcrush(VAL INT xpos,ypos, [1024]BYTE patch, []BYTE mem)
+  
+    INT addr :
+    INT saddr :
+    INT ptchidx,x,y :
+    VAL smallpatch IS patchsize/2 :
+    SEQ
+      x := xpos / 2
+      y := ypos / 2
+      saddr := (( y * 1024 ) + x)
+      SEQ yptch = 0 FOR smallpatch
+        SEQ
+          addr := (saddr + ( yptch * 1024 ))
+          ptchidx := ( yptch * patchsize )* 2
+          SEQ xptch = 0 FOR smallpatch
+            mem[ addr + xptch ] := patch[ ptchidx + (xptch*2) ]
+  :
+  --}
+  --{  PROC dispatchfull  ( full    patch )
+  PROC dispatchfull(VAL INT xpos,ypos, [1024]BYTE patch, []BYTE mem)
+    INT addr :
+    INT saddr :
+    INT ptchidx,x,y :
+  
+    SEQ
+      x := xpos
+      y := ypos
+      saddr := (( y * 1024 ) + x)
+      SEQ yptch = 0 FOR 32
+        SEQ
+          addr := (saddr + ( yptch * 1024 ))
+          ptchidx := ( yptch * 32 )
+          [mem FROM addr FOR 32] := [patch FROM ptchidx FOR 32]
+  :
+  --}
+
+  SEQ
+    --{  COMMENT initialise the background
+    --{  initialise the background
+    SEQ lp = 0 FOR length
+      mem[lp] := (BYTE 0)
+    --}
+    --}
+    --{  output patches to displayer
+    WHILE TRUE
+      SEQ
+        --{  recieve patch
+        fromRack ? tag; x; y; patch
+        --}
+        --{  display patch
+        IF
+          crushed = patch.crushed
+            dispatchcrush ( x, y, patch, mem )
+          crushed = patch.full
+            dispatchfull ( x, y, patch, mem )
+        --}
+    --}
+:
+--}

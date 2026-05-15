@@ -1,0 +1,1610 @@
+-- Change history:
+-- * Code to check for plane intersection encapsulated in testPlaneISect
+--     by Dave Snowdon 7/1/90
+-- * Improved method of triangle & parallelogram intersection added
+--   (See Interactive Computer Graphics - Burger & Gillies)
+--     by Dave Snowdon 9/1/90
+-- * Cylinder intersection routines added by Dave Snowdon 10/9/90
+-- * sceneSect tidied up (more consise ) by Dave Snowdon 17/1/90
+-- * Cone intersection routine added by Dave Snowdon 25/1/90
+-- * Quadric intersection routine added by Dave Snowdon 30/1/90
+
+VAL minSect IS 0.1 (REAL32) :
+
+-- Test for an intersection with a plane
+-- To be used as part of a leaf intersector procedure.
+-- Does not take the fact that intersection with a plane is sensitive to
+-- direction of vector into account - this is left to the higher level
+-- intersection processes as not all require that direction is taken
+-- into account (eg box, which has a plane for each direction anyway).
+--
+-- Parameters:
+--   intersection - true if intersection occurs
+--   dist         - distance to intersection point
+--   iPoint       - intersection point
+--   i, j, k      - ray start point
+--   l, m, n      - ray direction
+--   a, b, c, d   - cartesian equation of plane
+--
+PROC testPlaneISect(BOOL intersection, REAL32 dist, [3] REAL32 iPoint,
+                    VAL REAL32 i, j, k, l, m, n, a, b, c, d)
+  -- abbreviate
+  VAL x    IS 0 :
+  VAL y    IS 1 :
+  VAL z    IS 2 :
+  VAL zero IS 0.0(REAL32) :
+
+  -- declarations
+  REAL32 toprow,
+         bottomrow,
+         lamda :
+
+  SEQ
+    -- check to see if line intersects plane
+    -- line represented by start point and direction
+    -- vector.
+
+    bottomrow := ( ((a*l) + (b*m)) + (c*n) )
+
+    -- if bottomrow = 0.0 then no intersection
+    -- as line and plane are parallel
+
+    intersection := ( bottomrow > minSect )
+
+    IF
+      -- intersection possible
+      intersection
+        SEQ
+
+          -- find intersection point
+          toprow := ( ((a*i) + (b*j)) + (c*k) )
+
+          lamda := (d - toprow) / bottomrow
+
+          iPoint[x] := ( i + (lamda*l) )
+          iPoint[y] := ( j + (lamda*m) )
+          iPoint[z] := ( k + (lamda*n) )
+
+          -- find distance of intersection from pixel
+          dist := distance(iPoint[x], iPoint[y], iPoint[z],
+                           i, j, k)
+
+      -- intersection not possible
+      NOT intersection
+        SKIP
+:
+
+--  the leaf intersector processes act on nodes in the shade tree,
+--  and either set the t record to 0 if no intersection, or
+--  set up t, sectxyz, normxyz if intersection occurs
+--  they locally test for t < nastyFrig to save computation
+--
+-- proc spheresect     ( [nodeSize] REAL32 node, VAL [] REAL32 sphere )
+PROC sphereSect ( [nodeSize] REAL32 node, VAL [] REAL32 sphere )
+  -- locals
+  REAL32 xoff, yoff, zoff,
+         xcomp, ycomp, zcomp,
+         minusb, rootb2m4ac,
+         b2, c :
+  [nodeSize] INT iNode RETYPES node :
+  t IS node [n.t] :
+
+  SEQ
+    --  is there an intersection with sphere ?
+    xoff := node [ n.startx] - sphere [ s.x]
+    yoff := node [ n.starty] - sphere [ s.y]
+    zoff := node [ n.startz] - sphere [ s.z]
+
+    xcomp := xoff * node [ n.dx]
+    ycomp := yoff * node [ n.dy]
+    zcomp := zoff * node [ n.dz]
+
+    minusb := -(xcomp + (ycomp + zcomp))
+    b2     := minusb * minusb
+
+    xcomp := xoff * xoff
+    ycomp := yoff * yoff
+    zcomp := zoff * zoff
+
+    c := (xcomp + (ycomp + zcomp)) - (sphere [s.rad] * sphere [s.rad])
+
+    IF
+      b2 > c
+        -- yes, find intersection, normal
+        REAL32 t1, t2 :
+        BOOL proceed, t2ok, t1ok :
+        SEQ
+          -- find t1 t2
+          rootb2m4ac := SQRT(b2 - c)
+          t1 := minusb - rootb2m4ac
+          t2 := minusb + rootb2m4ac
+
+          -- are t1, t2 valid intersections ?
+          IF
+            t1 > minSect
+              t1ok := TRUE
+            TRUE
+              t1ok := FALSE
+          IF
+            t2 > minSect
+              t2ok := TRUE
+            TRUE
+              t2ok := FALSE
+
+          IF
+            -- t1 > 0 and t2 > 0, pick smallest
+            t1ok AND t2ok
+              SEQ
+                proceed := TRUE
+                IF
+                  t2 > t1
+                    t := t1
+                  TRUE
+                    t := t2
+
+            -- t1 > 0
+            t1ok
+              SEQ
+                t := t1
+                proceed := TRUE
+
+            -- t2 > 0
+            t2ok
+              SEQ
+                t := t2
+                proceed := TRUE
+
+            -- both behind current start point
+            TRUE
+              proceed := FALSE
+
+          IF
+            proceed
+              -- find intersection and normal
+              SEQ
+                node [ n.sectx] := (node [ n.dx] * t) + node [ n.startx]
+                node [ n.secty] := (node [ n.dy] * t) + node [ n.starty]
+                node [ n.sectz] := (node [ n.dz] * t) + node [ n.startz]
+
+                node [ n.normx] := (node [n.sectx] - sphere [s.x]) / sphere [s.rad]
+                node [ n.normy] := (node [n.secty] - sphere [s.y]) / sphere [s.rad]
+                node [ n.normz] := (node [n.sectz] - sphere [s.z]) / sphere [s.rad]
+
+            TRUE
+              iNode [n.t] := 0  -- no intersection
+
+      TRUE
+        iNode [n.t] := 0
+:
+
+-- proc axisPlaneSect  ( [nodeSize] REAL32 node, VAL [] REAL32 plane )
+PROC axisPlaneSect ( [nodeSize] REAL32 node, VAL [] REAL32 plane )
+
+  -- abbreviate
+  [nodeSize] INT iNode RETYPES node :
+  sect IS [ node FROM n.sectx FOR 3 ] :
+
+  [3] REAL32 dirn  IS [ node  FROM n.dx FOR 3 ] :
+  [3] INT    idirn RETYPES dirn :
+
+  [3] REAL32 norm  IS [ node  FROM n.normx FOR 3 ] :
+  [3] INT    inorm RETYPES norm :
+
+  t IS node [ n.t] :
+
+  VAL [] INT iPlane RETYPES plane :
+  VAL INT axis IS iPlane [ p.axis] :
+  VAL INT attr IS iPlane [ o.attr] :
+
+  IF
+    -- parallel to axis, no intersect
+    idirn [ axis] = 0  -- no direction cosine component, parallel
+      iNode [ n.t] := 0
+
+    -- maybe
+    TRUE
+      INT axis1, axis2 :
+      SEQ
+        axis1 := (axis >< 1) /\ 1
+        axis2 := (axis >< 2) /\ 2
+        t := (plane [ p.x + axis] - node [ n.startx + axis]) / dirn [axis]
+        IF
+          -- t > 0, maybe intersect
+          t > minSect
+            BOOL intersect :
+            SEQ
+              -- find intersection in 3 axes
+              sect [ axis ] := plane [ p.x + axis]
+              sect [ axis1] := node [ n.startx + axis1] +
+                   (t * node [ n.dx + axis1])
+              sect [ axis2] := node [ n.startx + axis2] +
+                   (t * node [ n.dx + axis2])
+
+              -- set up surface normal
+              IF
+                node [ n.startx + axis] > plane [ p.x + axis]
+                  norm  [  axis] :=  1.0 (REAL32)
+                TRUE
+                  norm  [  axis] := -1.0 (REAL32)
+              inorm [ axis1] := 0
+              inorm [ axis2] := 0
+
+              -- is intersection in range ?
+              intersect := TRUE
+              IF
+                (attr /\ a.bound0) = 0
+                  SKIP
+                sect [ axis1] < plane [ p.x + axis1]
+                  intersect := FALSE
+                (sect [ axis1] - plane [ p.x + axis1]) >
+                  plane [ p.sizex + axis1]
+                  intersect := FALSE
+                TRUE
+                  SKIP
+              IF
+                NOT intersect
+                  iNode [ n.t] := 0
+                (attr /\ a.bound1) = 0
+                  SKIP
+                sect [ axis2] < plane [ p.x + axis2]
+                  iNode [ n.t] := 0
+                (sect [ axis2] - plane [ p.x + axis2]) >
+                   plane [ p.sizex + axis2]
+                  iNode [ n.t] := 0
+                TRUE
+                  SKIP
+
+
+          TRUE
+            iNode [ n.t] := 0
+
+:
+
+-- proc planeSect      ( [nodeSize] REAL32 node, VAL [] REAL32 plane )
+PROC planeSect ( [nodeSize] REAL32 node, VAL [] REAL32 plane )
+  -- planeSect in english
+  --
+  -- we store a lot of information associated with the plane
+  --
+  -- a set of 3 points p0 p1 and p2 which we know are in the plane
+  -- from these we determine a start point p0 and 2 sets of direction cosines
+  -- u and v, and the plane equation ax + by + cz + d = 0.
+  --
+  -- the problem boils down to -
+  -- do we intersect the infinite plane with the line ?
+  -- if so, AND if the plane is bounded, is u < uMax, and is v < vMax
+  --
+  -- a straight line in the form   x = dx.t + x0
+  --                               y = dy.t + y0
+  --                               z = dz.t + z0
+  --
+  -- and the plane ax + by + cz + d = 0
+  --
+  -- intersect at
+  --
+  --      a.(dx.t + x0) + b.(dy.t + y0) + c.(dz.t + z0) + d = 0
+  --
+  --      t.(a.dx + b.dy + c.dz) + (a.x0 + b.y0 + c.z0 + d) = 0
+  --
+  --      t = -(a.x0 + b.y0 + c.z0 + d)
+  --           ------------------------
+  --             a.dx + b.dy + c.dz
+  --
+  --      if t < 0 then no sect
+  --
+  --      if t > 0 then if bounded, determine u and v
+  --
+  --  first find u
+  --
+  --  determine x y and z at intersection
+  --
+  --     project a line in the direction of -u, and intersect it
+  --     with the line v. This gives us a value for u. If this is
+  --     out of range, exit. Otherwise do the same for v.
+  --
+  --     projecting the line is easy (ish)
+  --
+  --     NOTE - this method gives us texture map values for u and v !!
+  --
+
+  [nodeSize] INT iNode RETYPES node :
+  SEQ
+    iNode [ n.t] := 0
+:
+
+-- proc multiPlaneSect ( [nodeSize] REAL32 node, VAL [] REAL32 multiplane )
+PROC multiPlaneSect ( [nodeSize] REAL32 node, VAL [] REAL32 multiplane )
+
+  -- abbreviate
+  [nodeSize] INT iNode RETYPES node :
+  t IS node [ n.t] :
+  VAL zero IS 0.0(REAL32) :
+
+
+  -- declarations
+  REAL32 a,b,c,d,
+         i,  j,  k,
+         l,  m,  n,
+         toprow,
+         bottomrow,
+         lamda,
+         distx, disty, distz,
+         boundx, boundy, boundz :
+
+  BOOL  intersection    :
+
+  SEQ
+
+    -- work out equation of plane
+    --
+    -- work out from 3 points, equation of plane.
+    --
+    --  p1 = ( p1x,p1y,p1z ), p2 = ( p2x,p2y,p2z ),
+    --  p3 = ( p3x,p3y,p3z )
+    --
+    --  equation :-  ax + by + cz = d
+
+    a := multiplane[ mp.equa ]
+    b := multiplane[ mp.equb ]
+    c := multiplane[ mp.equc ]
+    d := multiplane[ mp.equd ]
+
+
+    -- check to see if line intersects plane
+    --
+    --  line represented by start point and direction
+    --  vector.
+    --
+
+    i := node[ n.startx ]
+    j := node[ n.starty ]
+    k := node[ n.startz ]
+
+    l := node[ n.dx ]
+    m := node[ n.dy ]
+    n := node[ n.dz ]
+
+    bottomrow := ( ((a*l) + (m*b)) + (c*n) )
+
+    -- if bottomrow = 0.0 then no intersection
+    -- as line and plane are parallel
+
+    intersection := ( bottomrow > minSect )
+
+    IF
+      -- intersection possible
+      intersection
+        SEQ
+
+          -- find intersection point
+          toprow := ( ((a*i) + (b*j)) + (c*k) )
+
+          lamda := (d - toprow) / bottomrow
+
+          node[ n.sectx ] := ( i + (lamda*l) )
+          node[ n.secty ] := ( j + (lamda*m) )
+          node[ n.sectz ] := ( k + (lamda*n) )
+
+
+          -- find intersection normal
+          node[ n.normx ] := multiplane[mp.normx]
+          node[ n.normy ] := multiplane[mp.normy]
+          node[ n.normz ] := multiplane[mp.normz]
+
+
+          -- find distance of intersection from pixel
+          distx := (node[n.sectx] - i)
+          disty := (node[n.secty] - j)
+          distz := (node[n.sectz] - k)
+
+          t := SQRT((((distx*distx)+(disty*disty))+(distz*distz)))
+
+
+          -- is intersection within bounds of finite plane
+          boundx := node[ n.sectx ] - multiplane[ mp.px ]
+          boundy := node[ n.secty ] - multiplane[ mp.py ]
+          boundz := node[ n.sectz ] - multiplane[ mp.pz ]
+
+          -- absolute value of intersection offset
+          -- x bounds
+          IF
+            boundx < zero
+              boundx := zero - boundx
+            TRUE
+              SKIP
+
+          -- y bounds
+          IF
+            boundy < zero
+              boundy := zero - boundy
+            TRUE
+              SKIP
+
+          --{{{  z bounds
+          IF
+            boundz < zero
+              boundz := zero - boundz
+            TRUE
+              SKIP
+
+
+
+          IF
+            (boundx>multiplane[mp.sizex])
+              iNode[ n.t ] := 0
+            (boundy>multiplane[mp.sizey])
+              iNode[ n.t ] := 0
+            (boundz>multiplane[mp.sizez])
+              iNode[ n.t ] := 0
+            TRUE
+              SKIP
+
+
+      -- intersection not possible
+      NOT intersection
+        iNode [ n.t ] := 0
+
+:
+
+
+-- **** intersection procedures for new primitives
+-- **** Dave Snowdon 4/12/89
+
+-- test for intersection with bounding sphere
+BOOL FUNCTION BoundingSphereSect(VAL [nodeSize] REAL32 node, VAL REAL32 x, y, z, rad)
+  BOOL isect :
+  VALOF
+    REAL32 xoff, yoff, zoff,
+           xcomp, ycomp, zcomp,
+           minusb, rootb2m4ac,
+           b2, c :
+
+    SEQ
+      --  is there an intersection with sphere ?
+      xoff := node[n.startx] - x
+      yoff := node[n.starty] - y
+      zoff := node[n.startz] - z
+
+      xcomp := xoff * node[n.dx]
+      ycomp := yoff * node[n.dy]
+      zcomp := zoff * node[n.dz]
+
+      minusb := - (xcomp + (ycomp + zcomp))
+      b2     := minusb * minusb
+
+      xcomp := xoff * xoff
+      ycomp := yoff * yoff
+      zcomp := zoff * zoff
+
+      c := (xcomp + (ycomp + zcomp)) - (rad * rad)
+
+      IF
+        (b2 > c)
+          -- yes
+          isect := TRUE
+
+        TRUE
+          -- no
+          isect := FALSE
+
+    RESULT isect
+:
+
+-- **** ringSect - test for intersection with a ring
+PROC ringSect ([nodeSize] REAL32 node, VAL [] REAL32 ring)
+  -- abbreviate
+  [nodeSize] INT iNode RETYPES node :
+  t IS node [ n.t] :
+  VAL a IS ring[rg.equa]:
+  VAL b IS ring[rg.equb]:
+  VAL c IS ring[rg.equc]:
+  VAL d IS ring[rg.equd]:
+  VAL zero IS 0.0(REAL32) :
+
+  -- declarations
+  REAL32 i,  j,  k,
+         l,  m,  n,
+         dp,
+         toprow,
+         bottomrow,
+         lamda,
+         distFromCentre :
+  BOOL  intersection    :
+
+  SEQ
+    IF
+      -- test for intersection with bounding volume
+      --BoundingSphereSect(node, ring[bs.x], ring[bs.y], ring[bs.z], ring[bs.rad])
+      TRUE
+        -- now test for intersection with the ring
+        SEQ
+          -- check to see if line intersects plane
+          --  line represented by start point and direction
+          --  vector.
+
+          i := node[ n.startx ]
+          j := node[ n.starty ]
+          k := node[ n.startz ]
+
+          l := node[ n.dx ]
+          m := node[ n.dy ]
+          n := node[ n.dz ]
+
+          bottomrow := ( ((a*l) + (m*b)) + (c*n) )
+
+          -- if bottomrow = 0.0 then no intersection
+          -- as line and plane are parallel
+
+          intersection := ( bottomrow > minSect )
+
+          IF
+            -- intersection possible
+            intersection
+              SEQ
+                -- find intersection point
+                toprow := ( ((a*i) + (b*j)) + (c*k) )
+
+                lamda := (d - toprow) / bottomrow
+
+                node[ n.sectx ] := ( i + (lamda*l) )
+                node[ n.secty ] := ( j + (lamda*m) )
+                node[ n.sectz ] := ( k + (lamda*n) )
+
+                -- test whether point of intersection lies within ring
+                distFromCentre := distance(ring[rg.px],
+                                           ring[rg.py],
+                                           ring[rg.pz],
+                                           node[n.sectx],
+                                           node[n.secty],
+                                           node[n.sectz])
+                IF
+                  -- intersect with ring
+                  ((distFromCentre <= ring[rg.or]) AND
+                   (distFromCentre >= ring[rg.ir]))
+                    SEQ
+                      -- find distance of intersection from pixel
+                      t := distance(i, j, k,
+                                    node[n.sectx],
+                                    node[n.secty],
+                                    node[n.sectz])
+
+                      -- find intersection normal
+                      node[ n.normx ] := ring[rg.normx]
+                      node[ n.normy ] := ring[rg.normy]
+                      node[ n.normz ] := ring[rg.normz]
+
+                      -- arrange sign of normal vector so n.d <= 0
+                      dotProduct(dp, [node FROM n.normx FOR 3],
+                                     [node FROM n.dx FOR 3])
+                      IF
+                        (dp > zero)
+                          SEQ
+                            node[n.normx] := - node[n.normx]
+                            node[n.normy] := - node[n.normy]
+                            node[n.normz] := - node[n.normz]
+                        TRUE
+                          SKIP
+
+                  -- outside ring boundry
+                  TRUE
+                    iNode[n.t] := 0
+
+            NOT intersection
+              iNode [ n.t] := 0
+
+      -- no intersection with bounding volume
+      TRUE
+        iNode [ n.t] := 0
+:
+
+-- **** triangleSect - test for intersection with a triangle
+PROC triangleSect ([nodeSize] REAL32 node, VAL [] REAL32 triangle)
+  -- abbreviate
+  [nodeSize] INT iNode RETYPES node :
+  t IS node [ n.t] :
+  VAL a IS triangle[tr.equa]:
+  VAL b IS triangle[tr.equb]:
+  VAL c IS triangle[tr.equc]:
+  VAL d IS triangle[tr.equd]:
+  VAL x IS 0 :
+  VAL y IS 1 :
+  VAL z IS 2 :
+  VAL zero IS 0.0(REAL32) :
+  VAL one  IS 1.0(REAL32) :
+
+  -- declarations
+  REAL32 i,  j,  k,
+         l,  m,  n,
+         toprow,
+         bottomrow,
+         lamda,
+         u, v,             -- mulipliers:  pvect = u*av + v*bv
+         dp,               -- result of dotProduct
+         tmp1, tmp2, tmp3, tmp4 : -- temporary vars used in arithmetic
+  [3] REAL32 pv,           -- vector between test point origin of triangle
+             av, bv :      -- vectors defining sides of triangle
+  BOOL  intersection    :
+
+  SEQ
+    IF
+      -- test for intersection with bounding volume
+      --BoundingSphereSect(node, triangle[bs.x], triangle[bs.y], triangle[bs.z], triangle[bs.rad])
+      TRUE
+        -- now test for intersection with the triangle
+        SEQ
+          -- check to see if line intersects plane
+          --  line represented by start point and direction
+          --  vector.
+
+          i := node[ n.startx ]
+          j := node[ n.starty ]
+          k := node[ n.startz ]
+
+          l := node[ n.dx ]
+          m := node[ n.dy ]
+          n := node[ n.dz ]
+
+          bottomrow := ( ((a*l) + (m*b)) + (c*n) )
+
+          -- if bottomrow = 0.0 then no intersection
+          -- as line and plane are parallel
+
+          intersection := ( bottomrow > minSect )
+
+          IF
+            -- intersection possible
+            intersection
+              SEQ
+                -- find intersection point
+                toprow := ( ((a*i) + (b*j)) + (c*k) )
+
+                lamda := (d - toprow) / bottomrow
+
+                node[ n.sectx ] := ( i + (lamda*l) )
+                node[ n.secty ] := ( j + (lamda*m) )
+                node[ n.sectz ] := ( k + (lamda*n) )
+
+
+                -- test whether point of intersection lies within triangle
+                av[x] := triangle[tr.vect1x]
+                av[y] := triangle[tr.vect1y]
+                av[z] := triangle[tr.vect1z]
+                bv[x] := triangle[tr.vect2x]
+                bv[y] := triangle[tr.vect2y]
+                bv[z] := triangle[tr.vect2z]
+                pv[x] := node[n.sectx] - triangle[tr.x]
+                pv[y] := node[n.secty] - triangle[tr.y]
+                pv[z] := node[n.sectz] - triangle[tr.z]
+
+                -- calculate u
+                --     (b.b)(p.a) - (a.b)(p.b)
+                -- u = -----------------------
+                --     (a.a)(b.b) - (a.b)(a.b)
+
+                dotProduct(tmp1, bv, bv)
+                dotProduct(dp, pv, av)
+                tmp1 := tmp1 * dp
+                dotProduct(tmp2, av, bv)
+                dotProduct(dp, pv, bv)
+                tmp2 := tmp2 * dp
+                dotProduct(tmp3, av, av)
+                dotProduct(dp, bv, bv)
+                tmp3 := tmp3 * dp
+                dotProduct(dp, av, bv)
+                tmp4 := dp * dp
+                u := (tmp1 - tmp2) / (tmp3 - tmp4)
+
+                -- calculate v
+                --     (p.b) - u(a.b)
+                -- v = --------------
+                --        (b.b)
+
+                dotProduct(tmp1, pv, bv)
+                dotProduct(dp, av, bv)
+                tmp2 := u * dp
+                dotProduct(tmp3, bv, bv)
+                v := (tmp1 - tmp2) / tmp3
+
+                IF
+                  -- point is inside triangle
+                  ((((u >= zero) AND (u <= one)) AND
+                   ((v >= zero) AND (v <= one))) AND
+                   ((u + v) <= one))
+
+                    SEQ
+                      -- find intersection normal
+                      node[ n.normx ] := triangle[tr.normx]
+                      node[ n.normy ] := triangle[tr.normy]
+                      node[ n.normz ] := triangle[tr.normz]
+
+                      -- find intersection distance
+                      t := distance(i, j, k,
+                                    node[n.sectx],
+                                    node[n.secty],
+                                    node[n.sectz])
+
+                  TRUE
+                    iNode [ n.t] := 0
+
+            NOT intersection
+              iNode [ n.t] := 0
+
+      -- no intersection with bounding volume
+      TRUE
+        iNode [ n.t] := 0
+:
+
+-- **** boxSect - test for intersection with a box
+PROC boxSect ([nodeSize] REAL32 node, VAL [] REAL32 box)
+  -- abbreviate
+  [nodeSize] INT iNode RETYPES node :
+  t IS node [ n.t] :
+
+  VAL x IS 0   :
+  VAL y IS 1   :
+  VAL z IS 2   :
+  VAL neg1 IS -1.0(REAL32) :
+  VAL zero IS 0.0(REAL32)  :
+  VAL one  IS 1.0(REAL32)  :
+
+  -- trignometric functions already calculated, to minimize
+  -- computing overheads
+  VAL sin.theta   IS box[bx.rot.sin.x]   :
+  VAL m.sin.theta IS - box[bx.rot.sin.x] : -- sine of -theta
+  VAL cos.theta   IS box[bx.rot.cos.x]   :
+  VAL sin.mu      IS box[bx.rot.sin.y]   :
+  VAL m.sin.mu    IS - box[bx.rot.sin.y] : -- sine of -mu
+  VAL cos.mu      IS box[bx.rot.cos.y]   :
+  VAL sin.phi     IS box[bx.rot.sin.z]   :
+  VAL m.sin.phi   IS - box[bx.rot.sin.z] : -- sine of -phi
+  VAL cos.phi     IS box[bx.rot.cos.z]   :
+
+  -- declarations
+  REAL32     alpha,               -- values of alpha for a side
+             dp           :
+  [2] REAL32 offset       :
+  [3] REAL32 iPoint,
+             vtmp,                -- temporary vector
+             ray.start, ray.dir :
+  [3][3] REAL32 matrix :          -- rotation matrix
+  BOOL       intersection :       -- signal if intersection has occured
+
+  SEQ
+    IF
+      -- test for intersection with bounding volume
+      --BoundingSphereSect(node, box[bs.x], box[bs.y], box[bs.z], box[bs.rad])
+      TRUE
+        SEQ
+          -- get a copy of the ray
+          ray.dir[x], ray.dir[y], ray.dir[z] := node[n.dx], node[n.dy], node[n.dz]
+
+          -- transform ray to cone co-ordinate system
+          --   translate to box origin
+          ray.start[x] := node[n.startx] - box[bx.x]
+          ray.start[y] := node[n.starty] - box[bx.y]
+          ray.start[z] := node[n.startz] - box[bx.z]
+
+          --   then rotate about x & z
+          -- compute rotation matrix
+          matrix[0][0] := cos.mu * cos.phi
+          matrix[0][1] := ((m.sin.theta * m.sin.mu) * cos.phi) - (cos.theta * m.sin.phi)
+          matrix[0][2] := ((cos.theta * m.sin.mu) * cos.phi) + (m.sin.theta * m.sin.phi)
+          matrix[1][0] := cos.mu * m.sin.phi
+          matrix[1][1] := ((m.sin.theta * m.sin.mu) * m.sin.phi) + (cos.theta * cos.phi)
+          matrix[1][2] := ((cos.theta * m.sin.mu) * m.sin.phi) - (m.sin.theta * cos.phi)
+          matrix[2][0] := - m.sin.mu
+          matrix[2][1] := m.sin.theta * cos.mu
+          matrix[2][2] := cos.theta * cos.mu
+
+          -- ray origin
+          vtmp[x] := (ray.start[x] * matrix[0][0]) +
+                    ((ray.start[y] * matrix[0][1]) +
+                     (ray.start[z] * matrix[0][2]))
+          vtmp[y] := (ray.start[x] * matrix[1][0]) +
+                    ((ray.start[y] * matrix[1][1]) +
+                     (ray.start[z] * matrix[1][2]))
+          vtmp[z] := (ray.start[x] * matrix[2][0]) +
+                    ((ray.start[y] * matrix[2][1]) +
+                     (ray.start[z] * matrix[2][2]))
+          ray.start[x], ray.start[y], ray.start[z] := vtmp[x], vtmp[y], vtmp[z]
+
+          -- ray direction
+          vtmp[x] := (ray.dir[x] * matrix[0][0]) +
+                    ((ray.dir[y] * matrix[0][1]) +
+                     (ray.dir[z] * matrix[0][2]))
+          vtmp[y] := (ray.dir[x] * matrix[1][0]) +
+                    ((ray.dir[y] * matrix[1][1]) +
+                     (ray.dir[z] * matrix[1][2]))
+          vtmp[z] := (ray.dir[x] * matrix[2][0]) +
+                    ((ray.dir[y] * matrix[2][1]) +
+                     (ray.dir[z] * matrix[2][2]))
+          ray.dir[x], ray.dir[y], ray.dir[z] := vtmp[x], vtmp[y], vtmp[z]
+
+          -- now test for intersection with the box
+          intersection := FALSE
+          SEQ axis = 0 FOR 3
+            -- test for intersection along each axis
+            IF
+              -- not parallel to sides => might intersect
+              (ABS(ray.dir[axis]) > 0.001(REAL32))
+                SEQ
+                  offset[0] := - box[bx.hwidth + axis]
+                  offset[1] := box[bx.hwidth + axis]
+                  -- test opposing sides
+                  SEQ side = 0 FOR 2
+                    SEQ
+                      -- calculate both possible intersection points
+                      alpha := (offset[side] - ray.start[axis]) / ray.dir[axis]
+                      IF
+                        (alpha > minSect)
+                          SEQ
+                            iPoint[x] := ray.start[x] + (alpha * ray.dir[x])
+                            iPoint[y] := ray.start[y] + (alpha * ray.dir[y])
+                            iPoint[z] := ray.start[z] + (alpha * ray.dir[z])
+                            IF
+                              -- test for intersection within bounds
+                              (((iPoint[(axis+1) REM 3] >= (-box[bx.hwidth + ((axis+1) REM 3)])) AND
+                                (iPoint[(axis+1) REM 3] <=   box[bx.hwidth + ((axis+1) REM 3)])) AND
+                               ((iPoint[(axis+2) REM 3] >= (-box[bx.hwidth + ((axis+2) REM 3)])) AND
+                                (iPoint[(axis+2) REM 3] <=   box[bx.hwidth + ((axis+2) REM 3)])))
+                                IF
+                                  -- first intersection, or closest intersection
+                                  ((NOT intersection) OR
+                                   (intersection AND (alpha < t)))
+                                    SEQ
+                                      intersection := TRUE
+                                      node[n.sectx] := iPoint[x]
+                                      node[n.secty] := iPoint[y]
+                                      node[n.sectz] := iPoint[z]
+                                      IF
+                                        (side = 0)
+                                          node[n.normx + axis] := neg1
+                                        (side = 1)
+                                          node[n.normx + axis] := one
+
+                                      node[n.normx + ((axis+1) REM 3)] := zero
+                                      node[n.normx + ((axis+2) REM 3)] := zero
+                                      t := alpha
+                                  TRUE
+                                    SKIP
+                              TRUE
+                                SKIP
+                        TRUE
+                          SKIP
+
+              -- parallel to sides => no intersection
+              TRUE
+                SKIP
+
+          -- check whether there were any intersections
+          IF
+            intersection
+              SEQ
+                -- transform intersection point and normal vector
+                -- back into world coordinate system
+                -- re-compute matrix (only elements that contain a sine
+                matrix[0][1] := ((sin.theta * sin.mu) * cos.phi) - (cos.theta * sin.phi)
+                matrix[0][2] := ((cos.theta * sin.mu) * cos.phi) + (sin.theta * sin.phi)
+                matrix[1][0] := cos.mu * sin.phi
+                matrix[1][1] := ((sin.theta * sin.mu) * sin.phi) + (cos.theta * cos.phi)
+                matrix[1][2] := ((cos.theta * sin.mu) * sin.phi) - (sin.theta * cos.phi)
+                matrix[2][0] := - sin.mu
+                matrix[2][1] := sin.theta * cos.mu
+
+                --   intersection point
+                vtmp[x] := ((node[n.sectx] * matrix[0][0]) +
+                            (node[n.secty] * matrix[0][1])) +
+                           ((node[n.sectz] * matrix[0][2]) +
+                             box[bx.x])
+                vtmp[y] := ((node[n.sectx] * matrix[1][0]) +
+                            (node[n.secty] * matrix[1][1])) +
+                           ((node[n.sectz] * matrix[1][2]) +
+                             box[bx.y])
+                vtmp[z] := ((node[n.sectx] * matrix[2][0]) +
+                            (node[n.secty] * matrix[2][1])) +
+                           ((node[n.sectz] * matrix[2][2]) +
+                             box[bx.z])
+                node[n.sectx], node[n.secty], node[n.sectz] := vtmp[x], vtmp[y], vtmp[z]
+
+                -- make sure normal vector is pointing in
+                -- correct direction
+                dotProduct(dp, [node FROM n.normx FOR 3], [node FROM n.dx FOR 3])
+                IF
+                  (dp < zero)
+                    SEQ
+                      node[n.normx] := - node[n.normx]
+                      node[n.normy] := - node[n.normy]
+                      node[n.normz] := - node[n.normz]
+                  TRUE
+                    SKIP
+
+                --   normal vector
+                vtmp[x] := (node[n.normx] * matrix[0][0]) +
+                          ((node[n.normy] * matrix[0][1]) +
+                           (node[n.normz] * matrix[0][2]))
+                vtmp[y] := (node[n.normx] * matrix[1][0]) +
+                          ((node[n.normy] * matrix[1][1]) +
+                           (node[n.normz] * matrix[1][2]))
+                vtmp[z] := (node[n.normx] * matrix[2][0]) +
+                          ((node[n.normy] * matrix[2][1]) +
+                           (node[n.normz] * matrix[2][2]))
+                node[n.normx], node[n.normy], node[n.normz] := vtmp[x], vtmp[y], vtmp[z]
+
+                t := distance(node[n.startx], node[n.starty], node[n.startz],
+                              node[n.sectx], node[n.secty], node[n.sectz])
+
+            NOT intersection
+              iNode [ n.t] := 0
+
+      -- no intersection with bounding volume
+      TRUE
+        iNode [ n.t] := 0
+:
+
+-- **** cylinderSect - test for intersection with a cylinder
+--
+--       [     [d.I]   ]           [ S.I - C.I ]
+-- q = u*| d - |---|*I | + S - C - | --------- |*I
+--       [     [I.I]   ]           [    I.I    ]
+--
+--         [d.I]           [S.I - C.I]
+-- let a = |---|       b = |---------|
+--         [I.I]           [   I.I   ]
+--
+-- q = u(d - aI) + S - C - bI
+--
+-- q.q = radius * radius = r*r
+--
+-- r*r = u*u(d-aI).(d-aI) + (S-C-bI).(S-C-bI) + 2u(d-aI).(S-C-bI)
+--
+-- iv1 = d - aI, iv2 = S - C - bI
+--
+-- sc1*u*u + sc2*u + sc3 = 0
+--
+-- sc1 = iv1.iv1, sc2 = 2*iv1.iv2, sc3 = iv2.iv2 - r*r
+--
+-- Solve for u: either two solutions or no solutions (no intersection)
+-- find v1 using smallest root of u
+--      S.I + u*d.I - C.I
+-- v1 = -----------------
+--            I.I
+--
+-- if 0 <= v1 <=1 then intersection on outside, otherwise
+-- compute v2 using other root of u, if 0 <= v2 <= 1 then
+-- intersection on inside surface
+-- If both v1 & v2 outside range 0 to 1 then no intersection
+--
+PROC cylinderSect ([nodeSize] REAL32 node, VAL [] REAL32 cylinder)
+  -- abbreviate
+  [nodeSize] INT iNode RETYPES node :
+  t IS node [ n.t] :
+  VAL x    IS 0 :
+  VAL y    IS 1 :
+  VAL z    IS 2 :
+  VAL zero IS 0.0(REAL32) :
+  VAL one  IS 1.0(REAL32) :
+  VAL two  IS 2.0(REAL32) :
+  VAL four IS 4.0(REAL32) :
+
+  -- declarations
+  REAL32     a, b,
+             sc1, sc2, sc3,
+             det,             -- determinant of quadratic in u
+             u1, u2,          -- roots of quadratic in u
+             v1, v2,
+             root,            -- smallest of u1, u2
+             dp    :          -- result of dotProduct
+  [3] REAL32 Cv, Sv, Iv, dv,
+             iv1, iv2 :       -- intermediate vectors
+
+  SEQ
+    IF
+      -- test for intersection with bounding volume
+      --BoundingSphereSect(node, cylinder[bs.x], cylinder[bs.y], cylinder[bs.z], cylinder[bs.rad])
+      TRUE
+        -- now test for intersection with the cylinder
+        SEQ
+          Cv[x], Cv[y], Cv[z] := cylinder[cy.x], cylinder[cy.y], cylinder[cy.z]
+          Iv[x], Iv[y], Iv[z] := cylinder[cy.vectx], cylinder[cy.vecty], cylinder[cy.vectz]
+          Sv[x], Sv[y], Sv[z] := node[n.startx], node[n.starty], node[n.startz]
+          dv[x], dv[y], dv[z] := node[n.dx], node[n.dy], node[n.dz]
+
+          dotProduct(a, dv, Iv)
+          dotProduct(dp, Iv, Iv)
+          a := a / dp
+
+          dotProduct(b, Sv, Iv)
+          dotProduct(dp, Cv, Iv)
+          b := b - dp
+          dotProduct(dp, Iv, Iv)
+          b := b / dp
+
+          -- calculate intermediate vectors
+          iv1[x] := dv[x] - (a * Iv[x])
+          iv1[y] := dv[y] - (a * Iv[y])
+          iv1[z] := dv[z] - (a * Iv[z])
+          iv2[x] := Sv[x] - (Cv[x] + (b * Iv[x]))
+          iv2[y] := Sv[y] - (Cv[y] + (b * Iv[y]))
+          iv2[z] := Sv[z] - (Cv[z] + (b * Iv[z]))
+
+          dotProduct(sc1, iv1, iv1)
+          dotProduct(sc2, iv1, iv2)
+          sc2 := two * sc2
+          dotProduct(sc3, iv2, iv2)
+          sc3 := sc3 - (cylinder[cy.rad] * cylinder[cy.rad])
+
+          -- now solve quadratic in u
+          IF
+            -- sc1 too small => no intersection
+            (sc1 < 0.01(REAL32))
+              iNode [ n.t] := 0
+
+            TRUE
+              SEQ
+                det := (sc2 * sc2) - (four * (sc1 * sc3))
+                IF
+                  (det > zero)
+                    SEQ
+                      -- quadratic has a solution, so there is an
+                      -- intersection with cylinder walls
+                      det := SQRT(det)
+                      u1 := ((-sc2) - det) / (two * sc1)
+                      u2 := ((-sc2) + det) / (two * sc1)
+
+                      root := u1
+                      dotProduct(v1, Sv, Iv)
+                      dotProduct(dp, dv, Iv)
+                      dp := dp * root
+                      v1 := v1 + dp
+                      dotProduct(dp, Cv, Iv)
+                      v1 := v1 - dp
+                      dotProduct(dp, Iv, Iv)
+                      v1 := v1 / dp
+
+                      IF
+                        ((u1 > minSect) AND ((zero <= v1) AND (v1 <= one)))
+                          -- intersection on outside
+                          REAL32 hyp :  -- dummy var for normalise
+                          SEQ
+                            -- calculate intersection point & distance
+                            node[n.sectx] := (root * node[n.dx]) + node[n.startx]
+                            node[n.secty] := (root * node[n.dy]) + node[n.starty]
+                            node[n.sectz] := (root * node[n.dz]) + node[n.startz]
+                            t := root
+
+                            -- calculate normal vector
+                            iv1[x] := node[n.sectx] - (Cv[x] + (v1 * Iv[x]))
+                            iv1[y] := node[n.secty] - (Cv[y] + (v1 * Iv[y]))
+                            iv1[z] := node[n.sectz] - (Cv[z] + (v1 * Iv[z]))
+                            normalize(iv1, hyp)
+                            node[n.normx], node[n.normy], node[n.normz] := iv1[x], iv1[y], iv1[z]
+
+                        TRUE
+                          -- perhaps intersection on inside
+                          SEQ
+                            root := u2
+                            dotProduct(v2, Sv, Iv)
+                            dotProduct(dp, dv, Iv)
+                            dp := dp * root
+                            v2 := v2 + dp
+                            dotProduct(dp, Cv, Iv)
+                            v2 := v2 - dp
+                            dotProduct(dp, Iv, Iv)
+                            v2 := v2 / dp
+
+                            IF
+                              ((u2 > minSect) AND ((zero <= v2) AND (v2 <= one)))
+                                -- intersection on inside & distance
+                                REAL32 hyp :
+                                SEQ
+                                  -- calculate intersection point
+                                  node[n.sectx] := (root * node[n.dx]) + node[n.startx]
+                                  node[n.secty] := (root * node[n.dy]) + node[n.starty]
+                                  node[n.sectz] := (root * node[n.dz]) + node[n.startz]
+                                  t := root
+                                  -- calculate normal vector
+                                  iv1[x] := node[n.sectx] - (Cv[x] + (v1 * Iv[x]))
+                                  iv1[y] := node[n.secty] - (Cv[y] + (v1 * Iv[y]))
+                                  iv1[z] := node[n.sectz] - (Cv[z] + (v1 * Iv[z]))
+                                  normalize(iv1, hyp)
+                                  node[n.normx], node[n.normy], node[n.normz] := iv1[x], iv1[y], iv1[z]
+
+                              TRUE
+                                -- no intersection
+                                iNode [ n.t] := 0
+
+                  TRUE
+                    -- no solution, hence no intersection
+                    iNode [ n.t] := 0
+
+      -- no intersection with bounding volume
+      TRUE
+        iNode [ n.t] := 0
+:
+
+
+-- **** check for intersection with a cone
+PROC coneSect ([nodeSize] REAL32 node, VAL [] REAL32 cone)
+  -- abbreviate
+  [nodeSize] INT iNode RETYPES node :
+  t IS node [ n.t] :
+  VAL k          IS cone[co.grad]      :
+  VAL ksqr       IS k * k              :
+  VAL height     IS cone[co.height]    :
+
+  -- trignometric functions already calculated, to minimize
+  -- computing overheads
+  VAL sin.theta   IS cone[co.rot.sin.x]   :
+  VAL m.sin.theta IS - cone[co.rot.sin.x] : -- sine of -theta
+  VAL cos.theta   IS cone[co.rot.cos.x]   :
+  VAL sin.phi     IS cone[co.rot.sin.z]   :
+  VAL m.sin.phi   IS - cone[co.rot.sin.z] : -- sine of -phi
+  VAL cos.phi     IS cone[co.rot.cos.z]   :
+
+
+  -- constants used to improve readability
+  VAL neg1 IS -1.0(REAL32) :
+  VAL zero IS 0.0(REAL32) :
+  VAL one  IS 1.0(REAL32) :
+  VAL two  IS 2.0(REAL32) :
+  VAL four IS 4.0(REAL32) :
+  VAL x    IS 0 :
+  VAL y    IS 1 :
+  VAL z    IS 2 :
+
+  REAL32      sc1, sc2, sc3,
+              det,                 -- determinant of quadratic
+              dp,                  -- result of dotProduct
+              r,
+              alpha1, alpha2,      -- roots of equation
+              dist1, dist2        :
+  [3] REAL32  ray.start, ray.dir,
+              vtmp,                -- temporary vector
+              iPoint1, iPoint2,    -- intersection points
+              normal     :
+
+  SEQ
+    IF
+      -- test for intersection with bounding volume
+      --BoundingSphereSect(node, cone[bs.x], cone[bs.y], cone[bs.z], cone[bs.rad])
+      TRUE
+        SEQ
+          -- get a copy of the ray
+          ray.dir[x], ray.dir[y], ray.dir[z] := node[n.dx], node[n.dy], node[n.dz]
+
+          -- transform ray to cone co-ordinate system
+          --   translate to cone origin
+          ray.start[x] := node[n.startx] - cone[co.x]
+          ray.start[y] := node[n.starty] - cone[co.y]
+          ray.start[z] := node[n.startz] - cone[co.z]
+
+          --   then rotate about x & z
+          -- ray origin
+          vtmp[x] := (ray.start[x] * cos.phi) -
+                    ((ray.start[y] * (cos.theta * sin.phi)) +
+                     (ray.start[z] * (sin.theta * sin.phi)))
+          vtmp[y] := (ray.start[x] * sin.phi) +
+                    ((ray.start[y] * (cos.theta * cos.phi)) -
+                     (ray.start[z] * (sin.theta * cos.phi)))
+          vtmp[z] := (ray.start[y] * sin.theta) +
+                     (ray.start[z] * cos.theta)
+          ray.start[x], ray.start[y], ray.start[z] := vtmp[x], vtmp[y], vtmp[z]
+
+          -- ray direction
+          vtmp[x]   := (ray.dir[x] * cos.phi) -
+                      ((ray.dir[y] * (cos.theta * sin.phi)) +
+                       (ray.dir[z] * (sin.theta * sin.phi)))
+          vtmp[y]   := (ray.dir[x] * sin.phi) +
+                      ((ray.dir[y] * (cos.theta * cos.phi)) -
+                       (ray.dir[z] * (sin.theta * cos.phi)))
+          vtmp[z]   := (ray.dir[y] * sin.theta) +
+                       (ray.dir[z] * cos.theta)
+          ray.dir[x], ray.dir[y], ray.dir[z] := vtmp[x], vtmp[y], vtmp[z]
+
+          -- perform test for intersection
+          -- need to solve sc1*alpha*alpha + sc2*alpha + sc3 = 0
+          -- calculate sc1
+          sc1 := one - ((ray.dir[y] * ray.dir[y]) * (one+ksqr))
+          -- calculate sc2
+          dotProduct(dp, ray.start, ray.dir)
+          sc2 := two * (dp - ((ray.start[y] * ray.dir[y])*(one+ksqr)))
+          -- calculate sc3
+          dotProduct(dp, ray.start, ray.start)
+          sc3 := dp - ((ray.start[y] * ray.start[y])*(one+ksqr))
+
+
+          -- try to solve quadratic
+          det := (sc2 * sc2) - (four * (sc1 * sc3))
+          IF
+            -- solution => possible intersection
+            (det >= zero)
+              SEQ
+                det := SQRT(det)
+                alpha1 := ((-sc2) + det) / (two * sc1)
+                alpha2 := ((-sc2) - det) / (two * sc1)
+                IF
+                  -- at least one intersection with cone wall
+                  -- but still need to check if within height of cone
+                  ((alpha1 >= zero) OR (alpha2 >= zero))
+                    SEQ
+                      iPoint1[x] := ray.start[x] + (alpha1 * ray.dir[x])
+                      iPoint1[y] := ray.start[y] + (alpha1 * ray.dir[y])
+                      iPoint1[z] := ray.start[z] + (alpha1 * ray.dir[z])
+                      iPoint2[x] := ray.start[x] + (alpha2 * ray.dir[x])
+                      iPoint2[y] := ray.start[y] + (alpha2 * ray.dir[y])
+                      iPoint2[z] := ray.start[z] + (alpha2 * ray.dir[z])
+                      IF
+                        ((alpha1 >= zero) AND ((iPoint1[y] <= height) AND (iPoint1[y] >= zero)))
+                          dist1 := distance(ray.start[x], ray.start[y], ray.start[z],
+                                            iPoint1[x], iPoint1[y], iPoint1[z])
+                        TRUE
+                          dist1 := neg1
+
+                      IF
+                        ((alpha2 >= zero) AND ((iPoint2[y] <= height) AND (iPoint2[y] >= zero)))
+                          dist2 := distance(ray.start[x], ray.start[y], ray.start[z],
+                                            iPoint2[x], iPoint2[y], iPoint2[z])
+                        TRUE
+                          dist2 := neg1
+
+                      IF
+                        ((dist1 > neg1) OR (dist2 > neg1))
+                          SEQ
+                            IF
+                              ((dist1 < dist2) AND (dist1 > neg1))
+                                SEQ
+                                  node[n.sectx] := iPoint1[x]
+                                  node[n.secty] := iPoint1[y]
+                                  node[n.sectz] := iPoint1[z]
+                                  r := SQRT((iPoint1[x] * iPoint1[x]) + (iPoint1[z] * iPoint1[z]))
+                                  node[n.normx] := iPoint1[x] / r
+                                  node[n.normy] := -k
+                                  node[n.normz] := iPoint1[z] / r
+                                  normalize([node FROM n.normx FOR 3], r)
+
+                              TRUE
+                                SEQ
+                                  node[n.sectx] := iPoint2[x]
+                                  node[n.secty] := iPoint2[y]
+                                  node[n.sectz] := iPoint2[z]
+                                  r := SQRT((iPoint2[x] * iPoint2[x]) + (iPoint2[z] * iPoint2[z]))
+                                  node[n.normx] := iPoint2[x] / r
+                                  node[n.normy] := -k
+                                  node[n.normz] := iPoint2[z] / r
+                                  normalize([node FROM n.normx FOR 3], r)
+
+                            -- transform intersection point and normal vector
+                            -- back into world coordinate system
+                            --   intersection point
+                            vtmp[x] := ((node[n.sectx] * cos.phi) -
+                                        (node[n.secty] * m.sin.phi)) +
+                                         cone[co.x]
+                            vtmp[y] := (((node[n.sectx] * (m.sin.phi * cos.theta)) +
+                                         (node[n.secty] * (cos.phi * cos.theta))) -
+                                         (node[n.sectz] * m.sin.theta)) +
+                                          cone[co.y]
+                            vtmp[z] := (((node[n.sectx] * (m.sin.phi * m.sin.theta)) +
+                                         (node[n.secty] * (cos.phi * m.sin.theta))) +
+                                         (node[n.sectz] * cos.theta)) +
+                                          cone[co.z]
+                            node[n.sectx], node[n.secty], node[n.sectz] := vtmp[x], vtmp[y], vtmp[z]
+
+                            -- arrange sign of normal vector so
+                            -- n.d > 0
+                            dotProduct(dp, [node FROM n.normx FOR 3], ray.dir)
+                            IF
+                              (dp < zero)
+                                SEQ
+                                  node[n.normx] := -node[n.normx]
+                                  node[n.normy] := -node[n.normy]
+                                  node[n.normz] := -node[n.normz]
+                              TRUE
+                                SKIP
+
+                            --   normal vector
+                            vtmp[x] := ((node[n.normx] * cos.phi) -
+                                        (node[n.normy] * m.sin.phi))
+                            vtmp[y] := (((node[n.normx] * (m.sin.phi * cos.theta)) +
+                                         (node[n.normy] * (cos.phi * cos.theta))) -
+                                         (node[n.normz] * m.sin.theta))
+                            vtmp[z] := (((node[n.normx] * (m.sin.phi * m.sin.theta)) +
+                                         (node[n.normy] * (cos.phi * m.sin.theta))) +
+                                         (node[n.normz] * cos.theta))
+                            node[n.normx], node[n.normy], node[n.normz] := vtmp[x], vtmp[y], vtmp[z]
+
+                            t := distance(node[n.startx], node[n.starty], node[n.startz],
+                                          node[n.sectx], node[n.secty], node[n.sectz])
+
+                        TRUE
+                          iNode [ n.t] := 0
+
+
+                  -- no intersection
+                  TRUE
+                    iNode [ n.t] := 0
+
+            -- no solution => no intersection
+            TRUE
+              iNode [ n.t] := 0
+
+      -- no intersection with bounding volume
+      TRUE
+        iNode [ n.t] := 0
+:
+
+-- **** check for intersection with a quadric
+-- Check for intersection by substituting parametric equation
+-- of line into equation of quadric and then solving for the parameter
+--
+PROC quadricSect ([nodeSize] REAL32 node, VAL [] REAL32 quadric)
+  -- abbreviate
+  [nodeSize] INT iNode RETYPES node :
+  t IS node [ n.t] :
+  VAL zero IS 0.0(REAL32) :
+  VAL two  IS 2.0(REAL32) :
+  VAL four IS 4.0(REAL32) :
+  VAL x    IS 0 :
+  VAL y    IS 1 :
+  VAL z    IS 2 :
+  -- abreviate quadric coefficients
+  VAL a    IS quadric[qu.a] :
+  VAL b    IS quadric[qu.b] :
+  VAL c    IS quadric[qu.c] :
+  VAL d    IS quadric[qu.d] :
+  VAL e    IS quadric[qu.e] :
+  VAL f    IS quadric[qu.f] :
+  VAL g    IS quadric[qu.g] :
+  VAL h    IS quadric[qu.h] :
+  VAL i    IS quadric[qu.i] :
+  VAL j    IS quadric[qu.j] :
+
+  REAL32      sc1, sc2, sc3,       -- coefficients of quadratic equation
+              det,                 -- determinant of quadratic
+              dp,                  -- result of dotProduct
+              root,                -- root of equation
+              hyp,
+              dist1, dist2        :
+  [3] REAL32  ray.start, ray.dir,
+              iPoint,              -- intersection point
+              normal     :
+
+  SEQ
+    IF
+      -- test for intersection with bounding volume
+      --BoundingSphereSect(node, quadric[bs.x], quadric[bs.y], quadric[bs.z], quadric[bs.rad])
+      TRUE
+        SEQ
+          -- get a copy of the ray
+          ray.dir[x], ray.dir[y], ray.dir[z] := node[n.dx], node[n.dy], node[n.dz]
+
+          -- transform ray to quadric co-ordinate system
+          ray.start[x] := node[n.startx] - quadric[qu.x]
+          ray.start[y] := node[n.starty] - quadric[qu.y]
+          ray.start[z] := node[n.startz] - quadric[qu.z]
+
+          -- perform intersection test
+          -- optimize calculation by only doubling co-efficients once
+          VAL twoA IS (two * a) :
+          VAL twoB IS (two * b) :
+          VAL twoC IS (two * c) :
+          VAL twoD IS (two * d) :
+          VAL twoE IS (two * e) :
+          VAL twoF IS (two * f) :
+          VAL twoG IS (two * g) :
+          VAL twoH IS (two * h) :
+          VAL twoI IS (two * i) :
+          -- simplify (text not actual calculation)
+          -- by abbreviating ray.start & ray.dir
+          VAL sx   IS ray.start[x] :
+          VAL sy   IS ray.start[y] :
+          VAL sz   IS ray.start[z] :
+          VAL dx   IS ray.dir[x] :
+          VAL dy   IS ray.dir[y] :
+          VAL dz   IS ray.dir[z] :
+          SEQ
+            sc1 := (((a * (dx * dx)) + (twoB * (dx * dy))) +
+                    ((twoC * (dx * dz)) + (e * (dy * dy)))) +
+                    ((twoF * (dy * dz)) + (h * (dz * dz)))
+
+            sc2 := ((((twoA * (sx * dx)) +
+                   (twoB * ((sx * dy) + (sy * dx)))) +
+                   (twoC * ((sx * dz) + (sz * dx)))) +
+                   (twoD * dx))
+            sc2 := sc2 + (((twoE * (sy * dy)) +
+                   (twoF * ((sy * dz) + (sz * dy)))) +
+                   (((twoG * dy) +
+                   (twoH * (sz * dz))) +
+                   (twoI * dz)))
+
+            sc3 := (((a * (sx * sx)) +
+                   (twoB * (sx * sy))) +
+                   ((twoC * (sx * sz)) +
+                   (twoD * sx)))
+            sc3 := sc3 + ((((e * (sy * sy)) +
+                   (twoF * (sy * sz))) +
+                   ((twoG * sy) +
+                   (h * (sz * sz)))) +
+                   ((twoI * sz) +
+                   j))
+
+          -- try to solve the quadratic
+          IF
+            -- no intersection
+            (sc1 = zero)
+              iNode [ n.t] := 0
+
+            TRUE
+              SEQ
+                det := (sc2 * sc2) - (four * (sc1 * sc3))
+                IF
+                  -- solution
+                  (det >= zero)
+                    SEQ
+                      root := ((-sc2) - SQRT(det)) / (two * sc1)
+                      IF
+                        (root < zero)
+                          root := ((-sc2) + SQRT(det)) / (two * sc1)
+                        TRUE
+                          SKIP
+                      IF
+                        -- intersection
+                        (root > minSect)
+                          SEQ
+                            -- calculate intersection point
+                            iPoint[x] := node[n.startx] + (root * node[n.dx])
+                            iPoint[y] := node[n.starty] + (root * node[n.dy])
+                            iPoint[z] := node[n.startz] + (root * node[n.dz])
+                            -- calculate real world intersection point
+                            node[n.sectx] := iPoint[x] + quadric[qu.x]
+                            node[n.secty] := iPoint[y] + quadric[qu.y]
+                            node[n.sectz] := iPoint[z] + quadric[qu.z]
+
+                            -- find distance
+                            t := distance(node[n.sectx], node[n.secty], node[n.sectz],
+                                          node[n.startx], node[n.starty], node[n.startz])
+
+                            -- find normal vector
+                            normal[x] := ((((two * a) * iPoint[x]) +
+                                           (b * iPoint[y])) +
+                                          ((c * iPoint[z]) +
+                                            d))
+                            normal[y] := (((b * iPoint[x]) +
+                                           ((two * e) * iPoint[y])) +
+                                          ((f * iPoint[z]) +
+                                            g))
+                            normal[z] := (((c * iPoint[x]) +
+                                           (f * iPoint[y])) +
+                                          (((two * h) * iPoint[z]) +
+                                            i))
+                            normalize(normal, hyp)
+                            node[n.normx], node[n.normy], node[n.normz] := normal[x], normal[y], normal[z]
+
+                        -- no intersection
+                        TRUE
+                          iNode [ n.t] := 0
+
+
+                  -- no solution
+                  TRUE
+                    iNode [ n.t] := 0
+
+      -- no intersection with bounding volume
+      TRUE
+        iNode [ n.t] := 0
+:
+
+INT nrays :
+-- proc sceneSect  ( INT nodePtr, VAL BOOL shadowRay )
+PROC sceneSect ( INT nodePtr, VAL BOOL shadowRay )
+  -- locals
+  iNode IS [ tree FROM nodePtr FOR nodeSize ] :
+  [nodeSize] REAL32 fNode RETYPES iNode :
+  t IS fNode [n.t] :
+
+  VAL minSect  IS 0.01 (REAL32) :
+  VAL INT iminSect RETYPES minSect  :
+
+  INT  ptr, obj.p :
+  BOOL proceed :
+
+  [nodeSize] INT     closest :
+  [nodeSize] REAL32 fclosest RETYPES closest :
+
+  SEQ
+    nrays := nrays + 1
+    -- init
+    closest := iNode -- copies ptrs, dx, dy etc.
+    proceed := TRUE  -- a quick 'get out' clause for shadow checking
+    obj.p   := nil
+    ptr     := 0     -- start from 0 (nil = -1)
+
+    WHILE (worldModel [ptr] <> nil) AND proceed
+      -- find closest intersection in the world
+      -- abbreviate out object
+      size   IS worldModel [ptr] :
+      object IS [ worldModel FROM ptr+1 FOR size ] :
+      [] REAL32 fobject RETYPES object :
+
+      SEQ
+        IF
+          -- sphere
+          object [o.type] = o.sphere
+            sphereSect ( fNode, fobject )
+
+          -- plane
+          object [o.type] = o.plane
+            IF
+              object [ p.axis] = nil
+                planeSect ( fNode, fobject )  -- isnt retyping fun ?
+              TRUE
+                axisPlaneSect ( fNode, fobject )
+
+          -- multiplane
+          object [o.type] = o.multiplane
+            multiPlaneSect ( fNode, fobject )
+
+          -- ring
+          object[o.type] = o.ring
+            ringSect ( fNode, fobject )
+
+          -- triangle
+          object[o.type] = o.triangle
+            triangleSect ( fNode, fobject )
+
+          -- parallelpiped
+          object[o.type] = o.box
+            boxSect ( fNode, fobject )
+
+          -- cylinder
+          object[o.type] = o.cylinder
+            cylinderSect(fNode, fobject)
+
+          -- cone
+          object[o.type] = o.cone
+            coneSect(fNode, fobject)
+
+          -- quadric
+          object[o.type] = o.quadric
+            quadricSect(fNode, fobject)
+
+          TRUE
+            iNode[n.t] := 0
+
+        IF
+          -- no intersection
+          iNode [n.t] = 0
+            SKIP
+
+          -- quick exit for shadows
+          shadowRay
+            SEQ
+              proceed := FALSE
+              iNode [n.objptr] := nil
+
+          -- first intersection
+          obj.p = nil
+            SEQ
+              obj.p := ptr   -- pointer to type slot in world model
+              iNode [ n.objptr] := obj.p
+              closest := iNode
+
+          -- closest intersection
+          t < fclosest [n.t]
+            SEQ
+              obj.p := ptr   -- pointer to size slot in world model
+              iNode [ n.objptr] := obj.p
+              closest := iNode
+
+          -- not closest intersection
+          TRUE
+            SKIP
+
+        ptr := ptr + (size + 1)
+
+    -- assign to closest node if relevant
+    IF
+      shadowRay
+        SKIP
+      TRUE
+        iNode := closest
+:

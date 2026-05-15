@@ -1,0 +1,526 @@
+#USE "snglmath.lib"
+#INCLUDE "mathvals.inc"
+
+--************************************************************************
+
+PROC gfxInterface ( CHAN OF ANY toSun,         fromSun,
+                                toFarm,        fromFarm,
+                                toLast,        fromLast,
+                                toMonitor,     fromMonitor,
+                                VAL INT crushed            )
+
+#INCLUDE "definitions.inc"
+  PLACE image AT #10000:
+
+  PROC receive.int(CHAN OF BYTE c , INT n )
+    BYTE b0, b1, b2, b3 :
+    SEQ
+      c ? b0
+      c ? b1
+      c ? b2
+      c ? b3
+      n := ( INT  b3 )
+      n := n \/ (( INT b2 ) << 8 )
+      n := n \/ (( INT b1 ) << 16 )
+      n := n \/ (( INT b0 ) << 24 )
+  :
+      
+  --
+  --  buffer
+  [1024] BYTE buffer :
+  PLACE buffer AT #0007F800 :
+
+  
+      
+  --
+  --  timer
+  TIMER clock :
+  INT start, stop, delay :
+  --
+  CHAN OF ANY signal, patches,
+              fromLoadBalance :
+  INT machines, patchSize,
+      command, status,
+      x, y         :
+  BYTE any, len, pat, mod, command :
+  BOOL pumpok :
+  --
+  --  proc pumpWorldModels with error trapping
+  PROC pumpWorldModels( CHAN OF ANY fromSender, toSender,
+                                    toWorker,
+                        VAL INT patchEdge, BOOL legal )
+  
+    --  constants for procs
+    VAL op.divider IS BYTE ',' :
+    VAL endofline  IS BYTE '!' :
+    --
+    --  proc read.real32
+    PROC read.real32( REAL32 real, BOOL more,valid )
+    
+      BYTE digit.char :
+      INT  digit.int  :
+      REAL32 tens :
+      BOOL negative :
+    
+      SEQ
+    
+        --  initialise
+        real := 0.0 (REAL32)
+        fromSender ? digit.char
+        --
+        --  check sign
+        IF
+          digit.char = '+'
+            SEQ
+              fromSender ? digit.char
+              negative := FALSE
+          digit.char = '-'
+            SEQ
+              fromSender ? digit.char
+              negative := TRUE
+          TRUE
+            negative := FALSE
+        --
+        --  read whole part
+        digit.int := INT((INT digit.char) - (INT '0'))
+        
+        WHILE ( digit.int >= 0 ) AND ( digit.int <= 9 )
+          SEQ
+            real := (real * 10.0 (REAL32)) + (REAL32 ROUND (digit.int))
+            fromSender ? digit.char
+            digit.int := INT((INT digit.char) - (INT '0'))
+        --
+        --  check for decimal point
+        valid := ( digit.char = '.' )
+        --
+        IF
+          valid
+            --  read fractional part
+            SEQ
+              tens := 10.0 ( REAL32 )
+              fromSender ? digit.char
+              digit.int := INT((INT digit.char) - (INT '0'))
+            
+              WHILE ( digit.int >=0 ) AND ( digit.int <= 9 )
+                SEQ
+                  real := real + ((REAL32 ROUND (digit.int)) / tens)
+                  tens := tens * 10.0 (REAL32)
+                  fromSender? digit.char
+                  digit.int := INT((INT digit.char) - (INT '0'))
+            
+              more := (digit.char <> endofline)
+              valid :=((digit.char = op.divider) OR (NOT(more)))
+            --
+    
+          TRUE
+            SKIP
+        --  apply sign
+        IF
+          negative
+            real := - real
+          TRUE
+            SKIP
+        --
+    :
+    --
+    --  proc read.int
+    PROC read.int( INT num, BOOL valid )
+    
+      BYTE digit.char:
+      INT  digit.int :
+      BOOL negative :
+    
+      SEQ
+    
+        --  initialise
+        num := 0 (INT)
+        fromSender ? digit.char
+        --
+        --  check sign
+        IF
+          digit.char = '+'
+            SEQ
+              fromSender ? digit.char
+              negative := FALSE
+          digit.char = '-'
+            SEQ
+              fromSender ? digit.char
+              negative := TRUE
+          TRUE
+            negative := FALSE
+        --
+        --  read whole part
+        digit.int := INT((INT digit.char) - (INT '0'))
+        
+        WHILE ( digit.int >= 0 ) AND ( digit.int <= 9 )
+          SEQ
+            num := (num * 10 (INT)) + (digit.int)
+            fromSender ? digit.char
+            digit.int := INT((INT digit.char) - (INT '0'))
+        --
+        --  check for end of integer
+        valid := ( digit.char = op.divider )
+        --
+        --  apply sign
+        IF
+          negative
+            num := - num
+          TRUE
+            SKIP
+        --
+    :
+    --
+    --  proc normalize   ( [3] REAL32 vector, REAL32 oldHyp ) 
+    PROC normalize ( [3] REAL32 vector, REAL32 oldHyp ) 
+      REAL32 t : 
+      SEQ 
+        t :=  (vector [0] * vector [0]) + 
+             ((vector [1] * vector [1]) + 
+              (vector [2] * vector [2])) 
+        oldHyp := SQRT(t) 
+        vector [0] := vector [0] / oldHyp 
+        vector [1] := vector [1] / oldHyp 
+        vector [2] := vector [2] / oldHyp 
+    : 
+    --
+  
+  
+    SEQ
+  
+      --  constants and globals
+      VAL endoffile    IS BYTE 'E' :
+      VAL startsending IS BYTE 'T' :
+      VAL error        IS BYTE 'F' :
+      VAL attr.spec    IS BYTE 's' :
+      VAL attr.frac    IS BYTE 'f' :
+      VAL attr.bound0  IS BYTE '0' :
+      VAL attr.bound1  IS BYTE '1' :
+      VAL attr.texture IS BYTE 't' :
+      VAL attr.bump    IS BYTE 'b' :
+      VAL rend.adapt   IS BYTE 'a' :
+      VAL rend.dumb    IS BYTE 'd' :
+      VAL rend.test    IS BYTE 't' :
+      VAL pltype.x     IS BYTE 'x' :
+      VAL pltype.y     IS BYTE 'y' :
+      VAL pltype.z     IS BYTE 'z' :
+      VAL rep.obj      IS BYTE 'O' :
+      VAL rep.rundata  IS BYTE 'R' :
+      BYTE char, reply             :
+      INT error.op, error.line     :
+      --
+  
+      SEQ
+  
+        --  start transfer
+        error.line := 0
+        reply := startsending
+        toSender ! reply
+        fromSender ? char
+        --
+  
+        WHILE ( char <> endoffile ) AND ( reply <> error )
+          SEQ
+            --  variables
+            [20] INT runData : 
+            
+                 -- run data is a vector of 
+                 -- 
+                 --  runData [0] ->  ambient R 
+                 --           1      ambient G 
+                 --           2      ambient B 
+                 --           3      rendering mode  -- m.adaptive / m.dumb / m.stochastic 
+                 --           4      patch size 
+                 --           5      scale factor    -- 1 2 or 4 
+                 --           6      screenOrg x 
+                 --           7                y 
+                 --           8                z 
+                 --           9      screen  dxX 
+                 --           10             dyX 
+                 --           11             dzX 
+                 --           12     screen  dxY 
+                 --           13             dyY 
+                 --           14             dzY 
+                 --           15     pinhole  x 
+                 --           16     pinhole  y 
+                 --           17     pinhole  z 
+                 -- 
+            [40] INT temp    :
+            [40] REAL32 operand :
+            [2] BYTE obj.hdr    :
+            INT obj.type    :
+            INT obj.size    :
+            INT obj.comd    :
+            INT patchsize   :
+            INT sfactor     :
+            INT opindx      :
+            INT attr.bits   :
+            INT rend.mode   :
+            INT plane.axis  :
+            BOOL valid      :
+            BOOL stillmore  :
+
+            SEQ
+              -- Code to read and decode world description
+              #INCLUDE "ObjParse.occ"
+  
+              --  pump object to workers
+              IF
+                legal
+                  SEQ
+                    --  pump object to workers
+                    IF
+                      --  other objects
+                      ( obj.comd = c.object ) OR ( obj.comd =  c.light ) OR ( obj.comd = c.texture ) 
+                        toWorker ! obj.comd ; obj.size; [ temp FROM 0 FOR obj.size ]
+
+                      --  run data
+                      ( obj.comd = c.runData )
+                        toWorker ! obj.comd; obj.size; [ runData FROM 0 FOR obj.size ]
+                      --
+                      --  dubious object
+                      TRUE
+                        SKIP
+                TRUE
+                  SKIP
+              --
+              --  validate attributes
+              IF
+                legal
+                  reply := startsending
+                TRUE
+                  SEQ
+                    WHILE ( char <> endofline )
+                      SEQ
+                        fromSender ? char
+                    reply := error
+              --
+              --  reply to world pumper
+              toSender ! reply
+              fromSender ? char
+              --
+  
+        IF
+          (reply = error)
+            SEQ
+              toSender ! BYTE( error.line )
+              toSender ! BYTE( error.op )
+          TRUE
+            SEQ
+              fromSender ? char
+              toSender ! reply
+  
+  :
+  --
+
+  --  strings
+  VAL mess.pre      IS  "Starting to pump world model" :
+  VAL mess.post     IS  "Pumped world model successfully" :
+  VAL mess.perror   IS  "Error pumping world model " :
+  VAL mess.crush    IS  "Sending crushed patch coordinates" :
+  VAL mess.full     IS  "Sending full patch coordinates" :
+  VAL mess.waiting  IS  "Waiting for start from SUN" :
+  VAL mess.time     IS  "Time taken was ":
+  VAL mess.iloaded  IS  "---------> Image Loaded ":
+  VAL mess.preload  IS  "---------> Image loading in progress":
+  VAL mess.mem.error IS "Image Load ABORTED - not enough memory for image":
+  VAL mess.mem.left IS  "Bytes of image store remaining  ":
+  VAL mess.clear    IS  "Image Store Cleared ":
+  VAL mess.start.up IS  "RAY TRACER LOADED - available image store is":
+  --
+  --  proc write number
+  
+  PROC write.number( INT number )
+  
+    [30] BYTE digitbuff :
+    INT index           :
+    INT value           :
+    BOOL stilldigits    :
+    SEQ
+      value := number
+      index := 29
+      stilldigits := ( value >= 0 )
+
+      WHILE stilldigits
+        SEQ
+          digitbuff[ index ] := ( BYTE( (value REM 10) + (INT('0')) ) )
+          value := value / 10
+          stilldigits := ( value > 0 ) AND ( index > 2 )
+          index := index - 1
+  
+      index := index + 1
+      toMonitor ! 30 - index :: [ digitbuff FROM index FOR 30 - index ]
+  :
+  --
+
+  SEQ
+    memory.left := max.image.size
+    toMonitor ! SIZE mess.start.up :: mess.start.up
+    write.number( memory.left )
+
+    WHILE TRUE
+      SEQ
+        --  inits
+        toMonitor ! SIZE mess.waiting :: mess.waiting
+        fromSun ? command 
+        IF 
+          command = image.clear
+            SEQ
+              toFarm ! c.image.clear
+              memory.left := max.image.size
+              toMonitor ! SIZE mess.clear :: mess.clear 
+              toMonitor ! SIZE mess.mem.left :: mess.mem.left
+              write.number( memory.left )
+
+          command = image.loaded
+            INT index:
+            SEQ
+              toMonitor ! SIZE mess.preload :: mess.preload
+              receive.int( fromSun , image.info[0][i.height] )
+              receive.int( fromSun , image.info[0][i.width]  )
+              receive.int( fromSun , image.info[0][i.depth]  )
+              receive.int( fromSun , image.info[0][i.length] )
+              receive.int( fromSun , image.info[0][i.map.length] )
+
+              SEQ index = 0 FOR image.info[0][i.map.length]
+                BYTE temp:
+                SEQ
+                  fromSun ? temp 
+                  image.info[0][i.colours+index] := (INT ( temp ))/\ 255
+
+              -- byte swap
+
+              SEQ index = 0 FOR ( image.info[0][i.length] / 4)
+                VAL four.i IS 4 * index:
+                BYTE temp0, temp1:
+                SEQ
+                  temp0           := image[four.i]
+                  temp1           := image[four.i+1]  
+                  image[four.i]   := image[four.i+3]
+                  image[four.i+1] := image[four.i+2]
+                  image[four.i+2] := temp1
+                  image[four.i+3] := temp0
+
+              -- 
+              IF
+                ( image.info[0][i.length] <= memory.left )
+                  INT bytes.to.be.sent:
+                  INT image.pointer:
+                  SEQ 
+                    toFarm !  c.image.info ; SIZE image.info[0] ;  image.info[0]  
+    
+                    bytes.to.be.sent := image.info[0][i.length] 
+                    image.pointer := 0
+                    memory.left := memory.left - bytes.to.be.sent
+  
+                    WHILE ( bytes.to.be.sent > image.block.size )
+                      SEQ
+                        toFarm ! c.image.data ; image.block.size ;
+                            [ image FROM image.pointer FOR image.block.size ]
+                        image.pointer := image.pointer + image.block.size
+                        bytes.to.be.sent := bytes.to.be.sent - image.block.size
+                    IF 
+                      ( bytes.to.be.sent > 0 )
+                        toFarm ! c.image.data ; bytes.to.be.sent ; 
+                          [ image FROM image.pointer FOR bytes.to.be.sent ]
+                      TRUE
+                        SKIP
+                    toMonitor ! SIZE mess.iloaded :: mess.iloaded
+                TRUE      
+                  toMonitor ! SIZE mess.mem.error :: mess.mem.error
+
+              toMonitor ! SIZE mess.mem.left :: mess.mem.left
+              write.number( memory.left )
+              toSun ! command -- ACKnowledge transfer over
+     
+          TRUE                --  we have start signal from Sun process
+            SEQ      
+              toSun   ! command  --  send ACK
+              fromSun ? len  --  get pipe length
+              fromSun ? pat  --  get patch size
+              --  undo BYTE encoding
+              machines := INT(len)
+              patchSize := INT (pat)
+              --
+              status := running
+              --
+              --  pump world model out
+              toMonitor ! SIZE mess.pre :: mess.pre  
+              pumpWorldModels ( fromSun, toSun, toFarm, patchSize, pumpok )
+              IF
+                pumpok
+                  toMonitor ! SIZE mess.post :: mess.post
+                TRUE
+                  toMonitor ! SIZE mess.perror :: mess.perror  
+              --
+              --  start timer
+              clock ? start
+              --
+
+              IF
+                pumpok
+                  SEQ
+                    PAR 
+                      --  generate coordinates
+                      SEQ
+                        IF
+                          crushed = patch.crushed
+                            SEQ
+                              toMonitor ! SIZE mess.crush :: mess.crush
+                              SEQ y = 0 FOR 28
+                                SEQ x = 0 FOR 28
+                                  patches ! c.render ; x ; y
+                          crushed = patch.full
+                            SEQ
+                              toMonitor ! SIZE mess.full :: mess.full
+                              SEQ y = 8 FOR 16
+                                SEQ x = 5 FOR 22
+                                  patches ! c.render ; x ; y
+
+                        patches ! c.stop
+
+                      -- talk with the rack.
+                      VAL doublemac IS ((machines) * 2) :
+                      INT  x, y, free, command :
+                      SEQ
+                        free := doublemac
+                        WHILE ( status <> restart )
+                          ALT 
+                            (free > 0) & patches ? command 
+                              IF 
+                                command = c.render 
+                                  SEQ 
+                                    patches  ? x; y 
+                                    toFarm ! command; x; y 
+                                    free := free - 1 
+                                command = c.stop
+                                  SEQ
+                                    toFarm ! command
+                                    status := coordsgone
+                                TRUE
+                                  SKIP
+                            fromLast ? command
+                              IF 
+                                command = c.patch
+                                  SEQ
+                                    free := free + 1
+                                    IF
+                                      ( free = doublemac ) AND ( status = coordsgone )
+                                        status := restart
+                                      TRUE  
+                                        SKIP
+                                TRUE
+                                  SKIP
+  
+                    SEQ
+                    --  stop timer
+                    clock ? stop
+                    delay := stop MINUS start
+                    toMonitor ! SIZE mess.time:: mess.time
+                    write.number(delay)
+                --
+                TRUE
+                  SKIP
+
+
+:
+--

@@ -1,0 +1,500 @@
+-- Raytracer for any transputer in necklace for Sun version
+--
+-- texture map & Image facility added by G Churchouse 1990
+--
+#OPTION "A"
+
+-- Include definitions for the maths library
+#USE "snglmath.lib"
+#INCLUDE "mathvals.inc"
+#INCLUDE "track.inc"
+#USE "track.lib" -- SC monitoring
+
+PROC rayTrace   ( CHAN OF ANY fromPrev, toPrev, fromNext, toNext, 
+                  VAL INT propogate, me, monitoring ) 
+
+  #INCLUDE "define.inc" -- define constants, tree, world model, supersample grid
+  --{{{  proc throughPut
+  PROC throughPut ( [1024] BYTE work, [256] INT int.buffer,
+                    CHAN OF ANY fromPrev, toNext, feedPixels, pixelTrigger,
+                    VAL INT propogate ) 
+    --{{{  VARs
+    --{{{  DEFs for state 
+     
+    VAL closeDown     IS 0 : 
+    VAL active        IS 1 : 
+    VAL busy          IS 2 : 
+    VAL buffered      IS 4 : 
+    --}}} 
+    --{{{  locals 
+     
+    INT state, tag : 
+    INT x, y, size, kick : 
+    --}}} 
+    --}}} 
+  
+    WHILE TRUE
+      SEQ
+        state := active
+        WHILE (state <> closeDown)
+          PRI ALT 
+            --{{{  kick from pixel generator 
+            pixelTrigger ? kick  -- should be guarded by (state /\ busy) <> 0 .. 
+              IF 
+                --{{{  buffered 
+                (state /\ buffered) <> 0 
+                  SEQ 
+                    feedPixels ! c.render; x; y 
+                    state := active \/ busy 
+                --}}} 
+                --{{{  NOT buffered 
+                TRUE 
+                  state := active -- i.e not busy and not buffered 
+                --}}} 
+            --}}} 
+            --{{{  input from pipe 
+            fromPrev ? tag 
+              IF 
+                --{{{  tag = c.render 
+                tag = c.render 
+                  INT a, b : 
+                  SEQ 
+                    fromPrev ? a; b 
+                    IF 
+                      --{{{  NOT busy 
+                      (state /\ busy) = 0 
+                        SEQ 
+                          feedPixels ! tag; a; b 
+                          state := active \/ busy 
+                      --}}} 
+                      --{{{  busy AND buffered 
+                      (state /\ buffered) <> 0 
+                        toNext ! tag; a; b 
+                      --}}} 
+                      --{{{  busy AND NOT buffered 
+                      TRUE 
+                        SEQ 
+                          x     := a 
+                          y     := b 
+                          state := active \/ (busy \/ buffered) 
+                      --}}} 
+                --}}} 
+                --{{{  tag = c.stop 
+                tag = c.stop 
+                  SEQ 
+                    --{{{  busy, wait for worker 
+                    IF 
+                      (state /\ busy) <> 0 
+                        pixelTrigger ? kick 
+                      TRUE 
+                        SKIP 
+                    --}}} 
+                    --{{{  buffered, send packet, wait for worker 
+                    IF 
+                      (state /\ buffered) <> 0 
+                        SEQ 
+                          feedPixels   ! c.render; x; y 
+                          pixelTrigger ? kick 
+                      TRUE 
+                        SKIP 
+                    --}}} 
+                    --{{{  inform worker
+                    state := closeDown
+                    feedPixels ! tag
+                    toNext ! tag
+                    --}}} 
+                --}}} 
+
+                --***********************************************
+ 
+                ( tag = c.image.data )       -- receive a chunk of the image
+                  INT size:
+                  SEQ
+                    fromPrev ? size ; [ image FROM image.pointer FOR size ]
+                    IF                  -- store block in image store  & pass it on to next
+                      propogate <> 0
+                        toNext ! tag ; size ; 
+                             [ image FROM image.pointer FOR size ]
+                      TRUE
+                        SKIP
+                    image.pointer := image.pointer + size
+                                        -- advance pointer
+
+                ( tag = c.image.info )  -- receive image header info
+                  INT size:
+                  SEQ
+                    fromPrev ? size ; 
+                           [ image.info[image.index] FROM 0 FOR size ]
+                    IF                  -- get, store & retransmit info
+                      propogate <> 0
+                        toNext !  tag ; size; 
+                           [ image.info[image.index] FROM 0 FOR size ]
+                      TRUE
+                        SKIP                    
+                    image.info[image.index][i.start]:= image.pointer
+                                                -- current store pointer is image start
+                                                -- ( header preceeds image )
+                    image.index := image.index + 1
+                                                -- advance image pointer
+
+                ( tag = c.image.clear )
+                  SEQ                           -- reset image pointers
+                    image.index := 0
+                    image.pointer := 0
+                    IF 
+                      propogate <> 0
+                        toNext ! tag
+                      TRUE
+                        SKIP
+                           
+                --***********************************************         
+                -- texture map info passed as any other object
+  
+                --{{{ **** tag = c.runData OR c.object OR c.light OR c.texture
+                TRUE 
+                  SEQ 
+                    fromPrev ? size; [ int.buffer FROM 0 FOR size ] 
+                    IF 
+                      propogate <> 0 
+                        toNext ! tag; size; [ int.buffer FROM 0 FOR size ] 
+                      TRUE 
+                        SKIP 
+                    feedPixels ! tag; size; [ int.buffer FROM 0 FOR size ] 
+                --}}} 
+            --}}} 
+  : 
+  --}}} 
+  --{{{  proc pixelBypass
+  
+  PROC pixelBypass ( [3][1024] BYTE buffers, 
+                     CHAN OF ANY toPrev, fromNext, fromThis) 
+    --{{{  proc buffer
+    
+    PROC buffer ( [1024] BYTE pixels, CHAN OF ANY in, out ) 
+    
+      INT x, y, command : 
+    
+      SEQ 
+        WHILE TRUE
+          SEQ 
+            in ? command
+            IF
+              --{{{  c.stop
+              command = c.stop
+                out ! c.stop
+              --}}} 
+              --{{{  NOT c.stop
+              TRUE
+                SEQ
+                  in  ? x; y; pixels
+                  out ! command; x; y; pixels
+              --}}} 
+    : 
+    --}}} 
+    --{{{  proc mix
+    
+    PROC mix ( [1024] BYTE pixels, CHAN OF ANY fromOther, fromThis, out) 
+    
+      --{{{  vars 
+      INT  state, command, x, y :
+       
+      VAL closeDown  IS 0 : 
+      VAL lubThis    IS 1 : 
+      VAL lubOther   IS 2 : 
+      --}}} 
+      --{{{  proc pass 
+      
+      PROC pass ( CHAN OF ANY in, out ) 
+      
+        buffer IS pixels : -- save static chaining 
+      
+        SEQ 
+          in  ? buffer
+          out ! buffer
+      : 
+      --}}} 
+    
+      WHILE TRUE
+        SEQ
+          state := lubThis \/ lubOther 
+          WHILE (state <> closeDown)
+            PRI ALT 
+              fromOther ? command 
+                --{{{  do it him 
+                SEQ 
+                  IF 
+                    command = c.patch 
+                      SEQ 
+                        fromOther ? x; y
+                        out ! command; x; y
+                        pass ( fromOther, out ) 
+                    command = c.stop 
+                      state := state >< lubOther 
+                --}}} 
+              fromThis ? command 
+                --{{{  do it him 
+                SEQ 
+                  IF 
+                    command = c.patch 
+                      SEQ 
+                        fromThis ? x; y
+                        out ! command; x; y
+                        pass ( fromThis, out ) 
+                    command = c.stop 
+                      state := state >< lubThis 
+                --}}} 
+          out ! c.stop
+    : 
+    --}}} 
+   
+    CHAN OF ANY lubThis, lubOther : 
+    PAR 
+      buffer ( buffers [0], fromNext, lubOther) 
+      buffer ( buffers [1], fromThis, lubThis) 
+      mix    ( buffers [2], lubOther, lubThis, toPrev) 
+  : 
+  --}}} 
+  --{{{  proc renderer
+  #INCLUDE "declare.inc" -- declare global vectors 
+  --{{{  proc renderer 
+  
+  PROC renderer ( CHAN OF ANY workIn, pixelsOut, done, CHAN OF ANY monitor.data,
+                  VAL INT me, VAL BOOL monitoring.off ) 
+  
+    #INCLUDE "abbreviations.inc" -- abbreviations
+    #INCLUDE "librarie.occ" -- libraries 
+    #INCLUDE "reflect.occ" -- reflect
+    #INCLUDE "octree.occ"  -- octree routines
+    #INCLUDE "intersect.occ" -- intrsect
+    #INCLUDE "Mapping.occ"
+    #INCLUDE "shading.occ" -- shading
+    #INCLUDE "rendpix.occ" -- rendPix
+   
+    --{{{  control variables 
+    VAL ticksPerSecond IS 625000 / 64 :  -- lo priority 
+    INT command : 
+    INT nobj, nlight, secs, ticks, then : 
+    TIMER TIME : 
+    --}}} 
+  
+    WHILE TRUE
+      SEQ 
+        --{{{  init 
+        secs    := 0 
+        ticks   := 0 
+        TIME ? then 
+        nrays   := 0 
+        nobj    := 0 
+        nlight  := 0 
+        command := 0         -- clear command for when i move to bytes 
+        world.p := 0         -- empty world model 
+        light.p := 0         -- and lights list 
+        mess.p  := 0         -- clear debug message 
+        workIn ? command     -- (eventually) pull in 1 byte 
+        --}}} 
+        WHILE command <> c.stop 
+          --{{{  action on command 
+          SEQ 
+            IF 
+              --{{{  command = c.render     render a patch of screen 
+              command = c.render 
+                INT x0, y0 : 
+                SEQ 
+                  --{{{  pull in x y
+                  workIn ? x0; y0 
+                  --}}} 
+                  --{{{  clear sub-pixel grid 
+                  IF 
+                    renderingMode = m.adaptive 
+                      initWORDvec ( rawSamples, notRendered, gridSize * gridSize ) 
+                    TRUE 
+                      SKIP 
+                  --}}} 
+                  --{{{  render all pixels 
+                  SEQ x = 0 FOR 32
+                    SEQ y = 0 FOR 32
+                      renderPixels ( x0, y0, x, (31 - y), samples, colours [y][x], 
+                                     32, renderingMode, (x=0) AND (y=0))
+                  --}}} 
+                  --{{{  convert from T word layout to 68000
+                  SEQ i = 0 FOR 32
+                    SEQ j = 0 FOR 8
+                      BYTE temp :
+                      SEQ
+                        --{{{  swap 1st and 4th bytes over
+                        temp := colours[i][j*4]
+                        colours[i][j*4] := colours[i][(j*4)+3]
+                        colours[i][(j*4)+3] := temp
+                        --}}} 
+                        --{{{  swap 2nd and 3rd bytes over
+                        temp := colours[i][(j*4)+1]
+                        colours[i][(j*4)+1] := colours[i][(j*4)+2]
+                        colours[i][(j*4)+2] := temp
+                        --}}} 
+                  --}}} 
+                  --{{{  fire out pixels 
+                  pixelsOut ! c.patch ; x0 ; y0 ; colours
+                  done ! 42 
+                  --}}} 
+                  --{{{  toggle lights
+                  IF
+                    lights.on
+                      --{{{  turn off lights
+                      clear.error := '0'
+                      --}}} 
+                    TRUE
+                      SEQ
+                        --{{{  turn off lights
+                        clear.error := '0'
+                        --}}} 
+                        --{{{  turn on red light
+                        mem.error := 0
+                        --}}} 
+                  lights.on := NOT lights.on
+                  --}}} 
+                  --{{{  monitoring
+                  IF
+                    monitoring.off
+                      SKIP
+                    TRUE
+                      monitor.data ! (BYTE me)
+                  --}}} 
+              --}}} 
+              --{{{  command = c.object     input object descriptor 
+              command = c.object 
+                SEQ 
+                  nobj := nobj + 1 
+                  workIn ? worldModel [ world.p]; 
+                         [ worldModel FROM world.p + 1 FOR worldModel [ world.p]] 
+                  world.p := world.p + (worldModel [ world.p] + 1) 
+              --}}} 
+
+              --************************************************************
+              --  command = c.texture     input mapping descriptor
+ 
+              command = c.texture
+                SEQ 
+                  INT irrelevant:
+                  [texture.size] INT tex.descriptor:
+                  SEQ      
+                    workIn ? irrelevant ; tex.descriptor
+                    VAL REAL32 findex RETYPES tex.descriptor[ tex.index ]: 
+                    VAL index IS INT TRUNC ( findex ):
+                    texmaps[ index ] := tex.descriptor
+
+                        -- store descriptor in array as indicated 
+                        -- by descriptor identity ( user specified )  
+              --************************************************************
+
+
+              --{{{  command = c.light      input light descriptor 
+              command = c.light 
+                REAL32 hyp : 
+                SEQ 
+                  nlight := nlight + 1 
+                  workIn ? lights [ light.p] ; 
+                         [ lights FROM light.p + 1 FOR lights [ light.p]] 
+                  normalize ( [ flights FROM light.p + (l.dx + 1) FOR 3 ], hyp ) 
+                  light.p := light.p + (lights [ light.p] + 1) 
+              --}}} 
+              --{{{  command = c.runData    input info and prepare to render 
+              command = c.runData 
+                INT size : 
+                SEQ 
+                  workIn ? size; [ runData FROM 0 FOR size ] 
+                  lights     [ light.p] := nil 
+                  worldModel [ world.p] := nil 
+              --}}} 
+              --{{{  bad command 
+              TRUE 
+                SEQ 
+                  -- writef ( "*N*C received garbage command %I", command, 0,0,0) 
+                  STOP 
+              --}}} 
+            --{{{  update secs 
+            INT now, delay : 
+            SEQ 
+              TIME ? now 
+              delay := now MINUS then 
+              IF 
+                delay > ticksPerSecond 
+                  SEQ 
+                    secs  := secs + (delay / ticksPerSecond) 
+                    ticks := delay \ ticksPerSecond 
+                    then  := now PLUS ticks 
+                TRUE 
+                  SKIP
+            --}}} 
+            workIn ? command 
+          --}}} 
+        --{{{  turn off lights
+        clear.error := '0'
+        --}}} 
+        pixelsOut ! c.stop
+  : 
+  --}}} 
+  --}}} 
+  --F monitoring
+
+  --{{{  declarations
+  CHAN OF ANY feedPixels, pixelTrigger, pixelsOut :
+  CHAN OF ANY monitor.data :
+  VAL switch.off.monitor IS 0 :
+  BOOL monitoring.off :
+  [4][1024] BYTE buffers :
+  [256] INT int.buffer :
+  --}}} 
+
+  SEQ
+    --{{{  inits
+    --**************************** 
+    -- initiailise image pointers     
+  
+    image.pointer := 0
+    image.index   := 0 
+
+    --****************************
+
+    --{{{  set up dither table
+    dither[0][0][0] := 0
+    dither[0][0][1] := 0
+    dither[0][1][0] := 0
+    dither[0][1][1] := 0
+    
+    dither[1][0][0] := 0
+    dither[1][0][1] := 1
+    dither[1][1][0] := 0
+    dither[1][1][1] := 0
+    
+    dither[2][0][0] := 0
+    dither[2][0][1] := 1
+    dither[2][1][0] := 1
+    dither[2][1][1] := 0
+    
+    dither[3][0][0] := 1
+    dither[3][0][1] := 1
+    dither[3][1][0] := 1
+    dither[3][1][1] := 0
+    --}}} 
+    monitoring.off := (monitoring = switch.off.monitor)
+    --}}} 
+    WHILE TRUE
+      PRI PAR 
+        PAR 
+          --{{{  throughPut      
+          throughPut  ( buffers [0], int.buffer,
+                        fromPrev, toNext, feedPixels, pixelTrigger,
+                        propogate ) 
+          --}}} 
+          --{{{  pixelBypass
+          pixelBypass ([buffers FROM 1 FOR 3], toPrev, fromNext,  pixelsOut ) 
+          --}}} 
+        PAR
+          --{{{  renderer
+          renderer    ( feedPixels, pixelsOut, pixelTrigger, monitor.data,
+                        me, monitoring.off ) 
+          --}}} 
+          --{{{  monitoring
+          Rack.To.Bus ( monitor.data )
+          --}}} 
+: 

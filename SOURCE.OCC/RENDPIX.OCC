@@ -1,0 +1,358 @@
+PROC renderPixels ( VAL INT patchx, patchy, 
+                      x0, y0, 
+              [gridSize][gridSize] INT patch, 
+              BYTE colour.byte, 
+              VAL INT patchSize, renderingMode, VAL BOOL debug ) 
+ 
+  INT colour :
+  --{{{  proc findRange   ( range, a, b, c, d ) 
+  PROC findRange ( INT range, VAL INT a, b, c, d ) 
+    INT max, min : 
+    SEQ 
+      --{{{  find minimax ( a, b ) 
+      IF 
+        a > b 
+          SEQ 
+            max := a 
+            min := b 
+        TRUE 
+          SEQ 
+            max := b 
+            min := a 
+      --}}} 
+      --{{{  minimax ( a, b, c ) 
+      
+      
+      
+      
+      
+      IF 
+        c > max 
+          max := c 
+        c < min 
+          min := c 
+        TRUE 
+          SKIP 
+      --}}} 
+      --{{{  minimax ( a, b, c, d ) 
+      
+      
+      
+      
+      
+      IF 
+        d > max 
+          max := d 
+        d < min 
+          min := d 
+        TRUE 
+          SKIP 
+      --}}} 
+      range := max - min 
+  : 
+  --}}} 
+  --{{{  proc pointSample ( INT colour, VAL INT x, y ) 
+  PROC pointSample ( INT colour, VAL INT x, y ) 
+    patch.p IS patch [y][x] : 
+    IF 
+      --{{{  this point not yet sampled 
+      patch.p = notRendered 
+        --{{{  locals 
+        INT tx, ty : 
+        REAL32 wx, wy : 
+        INT iwx RETYPES wx : 
+        INT iwy RETYPES wy : 
+        INT tree.p : 
+        --}}} 
+        SEQ 
+          --{{{  determine x y of pixel 
+          tx := (patchx << maxDescend) + x 
+          ty := (patchy << maxDescend) + y 
+           
+          wx := (REAL32 TRUNC tx) / (REAL32 TRUNC descendPower) 
+          wy := (REAL32 TRUNC ty) / (REAL32 TRUNC descendPower) 
+           
+          --}}} 
+          --{{{  ray trace, shade 
+          buildShadeTree ( tree.p, wx, wy ) 
+          shade ( tree.p ) 
+          --}}} 
+          --{{{  extract R G B 
+          node IS [ tree FROM tree.p FOR nodeSize ] : 
+          colour :=   node [   n.red] \/ 
+                    ((node [ n.green] <<  colourBits) \/ 
+                    ( node [  n.blue] << (colourBits + colourBits))) 
+          patch.p := colour 
+          --}}} 
+      --}}} 
+      --{{{  already sampled 
+      TRUE 
+        colour := patch.p 
+      --}}} 
+  : 
+  --}}} 
+  --{{{  declare stacks for descent 
+   
+  [maxDescend * (4 * 17)] INT    stack : -- 4 * (render, x, y, hop); shade 
+  [(maxDescend + 1) *  4] INT colstack : -- 
+  INT sp, cp : 
+  --}}} 
+  --{{{  control variables 
+  INT    x, y, hop : 
+  --}}} 
+  --{{{  actions 
+  VAL a.render IS 0 : 
+  VAL a.shade  IS 1 : 
+  VAL a.stop   IS 2 : 
+   
+  INT action : 
+  --}}} 
+  IF 
+    --{{{  adaptive supersample 
+    renderingMode = m.adaptive 
+      SEQ 
+        --{{{  init for this pixel 
+        cp        := 0                 -- empty colour stack 
+        action    := a.render          -- init action 
+         
+        stack [0] := a.stop 
+        stack [1] := descendPower      -- set grid hop value to gross pixel level 
+        stack [2] := y0 << maxDescend 
+        stack [3] := x0 << maxDescend  -- locations within this patch 
+        sp        := 4                 -- pre load stack with render x y hop; stop 
+        --}}} 
+        WHILE action <> a.stop 
+          IF 
+            --{{{  action = render 
+            action = a.render 
+              INT a, b, c, d, rRange, gRange, bRange : 
+              VAL sg IS colourBits : 
+              VAL sb IS colourBits + colourBits : 
+              SEQ 
+                --{{{  sample 4 points 
+                --{{{  pop x, y, hop 
+                VAL record IS [ stack FROM sp - 3 FOR 3 ] : 
+                SEQ 
+                  x   := record [2] 
+                  y   := record [1] 
+                  hop := record [0] 
+                sp := sp - 3 
+                --}}} 
+                 
+                pointSample ( a, x,       y      ) 
+                pointSample ( b, x + hop, y      ) 
+                pointSample ( c, x,       y + hop) 
+                pointSample ( d, x + hop, y + hop) 
+                 
+                findRange ( rRange, a /\ rMask, b /\ rMask, 
+                                    c /\ rMask, d /\ rMask) 
+                 
+                findRange ( gRange, (a /\ gMask) >> sg, (b /\ gMask) >> sg, 
+                                    (c /\ gMask) >> sg, (d /\ gMask) >> sg) 
+                 
+                findRange ( bRange, a >> sb, b >> sb, 
+                                    c >> sb, d >> sb) 
+                 
+                --}}} 
+                IF 
+                  --{{{  range too big, supersample 
+                  (hop <> 1) AND 
+                    ((rRange > threshold) OR 
+                    ((gRange > threshold) OR (bRange > threshold))) 
+                    record IS [ stack FROM sp FOR 17 ] : 
+                    SEQ 
+                      hop := hop >> 1 
+                      --{{{  push shade  ( a, b, c, d ) 
+                      record [0] := a.shade 
+                      --}}} 
+                      --{{{  push render ( x, y ) 
+                      VAL recordStart IS 1 : 
+                      SEQ 
+                        record [recordStart + 0] := hop 
+                        record [recordStart + 1] := y 
+                        record [recordStart + 2] := x 
+                        record [recordStart + 3] := a.render 
+                      --}}} 
+                      --{{{  push render ( x + hop, y ) 
+                      VAL recordStart IS 5 : 
+                      SEQ 
+                        record [recordStart + 0] := hop 
+                        record [recordStart + 1] := y 
+                        record [recordStart + 2] := x + hop 
+                        record [recordStart + 3] := a.render 
+                      --}}} 
+                      --{{{  push render ( x, y + hop ) 
+                      VAL recordStart IS 9 : 
+                      SEQ 
+                        record [recordStart + 0] := hop 
+                        record [recordStart + 1] := y + hop 
+                        record [recordStart + 2] := x 
+                        record [recordStart + 3] := a.render 
+                      --}}} 
+                      --{{{  push render ( x + hop, y + hop ) 
+                      VAL recordStart IS 13 : 
+                      SEQ 
+                        record [recordStart + 0] := hop 
+                        record [recordStart + 1] := y + hop 
+                        record [recordStart + 2] := x + hop 
+                        record [recordStart + 3] := a.render 
+                      --}}} 
+                      sp := sp + 17 
+                  --}}} 
+                  --{{{  range ok, push average colour 
+                  TRUE 
+                    INT R, G, B, m : 
+                    SEQ 
+                      --{{{  find r 
+                      m := rMask 
+                      R := ((((a /\ m) + (b /\ m)) + 
+                             ((c /\ m) + (d /\ m))) >> 2) /\ m 
+                      --}}} 
+                      --{{{  g 
+                      
+                      
+                      
+                      
+                      
+                      m := gMask 
+                      G := ((((a /\ m) + (b /\ m)) + 
+                             ((c /\ m) + (d /\ m))) >> 2) /\ m 
+                      --}}} 
+                      --{{{  b 
+                      
+                      
+                      
+                      
+                      
+                      m := bMask 
+                      B := ((((a /\ m) PLUS (b /\ m)) PLUS 
+                             ((c /\ m) PLUS (d /\ m))) >> 2) /\ m 
+                      --}}} 
+                      colstack [cp] := R \/ (G \/ B) 
+                      cp := cp + 1 
+                  --}}} 
+                --{{{  pop action 
+                sp     := sp - 1 
+                action := stack [sp] 
+                --}}} 
+            --}}} 
+            --{{{  action = shade 
+            action = a.shade 
+              INT a, b, c, d, R, G, B, m : 
+              record IS [ colstack FROM cp - 4 FOR 4 ] : 
+              SEQ 
+                --{{{  pop off 4 shades,  push back average 
+                --{{{  pop off 4 shades 
+                a  := record [3] 
+                b  := record [2] 
+                c  := record [1] 
+                d  := record [0] 
+                --}}} 
+                --{{{  find r 
+                m := rMask 
+                R := ((((a /\ m) + (b /\ m)) + 
+                       ((c /\ m) + (d /\ m))) >> 2) /\ m 
+                --}}} 
+                --{{{  g 
+                
+                
+                
+                
+                
+                m := gMask 
+                G := ((((a /\ m) + (b /\ m)) + 
+                       ((c /\ m) + (d /\ m))) >> 2) /\ m 
+                --}}} 
+                --{{{  b 
+                
+                
+                
+                
+                
+                m := bMask 
+                B := ((((a /\ m) PLUS (b /\ m)) PLUS 
+                       ((c /\ m) PLUS (d /\ m))) >> 2) /\ m 
+                --}}} 
+                --{{{  push back average 
+                record [0] := R \/ (G \/ B) 
+                cp := cp - 3 
+                --}}} 
+                --}}} 
+                --{{{  pop action 
+                sp := sp - 1 
+                action := stack [ sp] 
+                --}}} 
+            --}}} 
+        --{{{  true colour is last item on colour stack 
+        colour := colstack [ cp-1] 
+        --}}} 
+    --}}} 
+    --{{{  stochastic supersample 
+    renderingMode = m.stochastic 
+      SEQ 
+    --}}} 
+    --{{{  dumb ray trace 
+    renderingMode = m.dumb 
+      --{{{  locals 
+      INT tree.p : 
+      INT    tx, ty : 
+      REAL32 wx, wy : 
+      INT iwx RETYPES wx : 
+      INT iwy RETYPES wy :
+      INT R, G, B : 
+      --}}} 
+      SEQ 
+        --{{{  determine x, y of pixel in world 
+        tx := ((patchx + x0) << maxDescend) 
+        ty := ((patchy + y0) << maxDescend) 
+         
+        wx := (REAL32 TRUNC tx) / (REAL32 TRUNC descendPower) 
+        wy := (REAL32 TRUNC ty) / (REAL32 TRUNC descendPower) 
+         
+        --}}} 
+        --{{{  ray trace, shade 
+        buildShadeTree ( tree.p, wx, wy ) 
+        shade ( tree.p ) 
+        --}}} 
+        --{{{  extract RGB and perform 2 bit dithering
+        node IS [ tree FROM tree.p FOR nodeSize ] : 
+        SEQ
+          R := (node[  n.red] >> 5) /\ 31
+          G := (node[n.green] >> 5) /\ 31
+          B := (node[ n.blue] >> 6) /\ 15
+        --{{{  dither red
+        IF
+          R < 29
+            R := R + (3 * dither[R /\ 3][(x0 /\ 1)][(y0 /\ 1)])
+          TRUE
+            SKIP
+        --}}} 
+        --{{{  dither green
+        IF
+          G < 29
+            G := G + (3 * dither[G /\ 3][(x0 /\ 1)][(y0 /\ 1)])
+          TRUE
+            SKIP
+        --{{{  ensure G component is never > 27
+        IF
+          G > 3
+            G := G - 4
+          TRUE
+            SKIP
+        --}}} 
+        --}}} 
+        --{{{  dither blue
+        IF
+          B < 13
+            B := B + (3 * dither[B /\ 3][(x0 /\ 1)][(y0 /\ 1)])
+          TRUE
+            SKIP
+        --}}} 
+        colour.byte :=BYTE(((0 + ((R >> 2) /\ 7)) +((G << 1) /\ 56)) + ((B << 4) /\ 192))
+        --}}} 
+    --}}} 
+    --{{{  test protocol 
+    renderingMode = m.test 
+      colour.byte := BYTE((x0 + (y0 * 30)) /\ 255) 
+    --}}} 
+: 

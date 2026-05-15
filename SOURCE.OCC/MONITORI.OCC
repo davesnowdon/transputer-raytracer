@@ -1,0 +1,62 @@
+--*********************************************
+-- G Churchouse 1990
+
+-- Monitoring
+
+#INCLUDE "track.inc"
+#USE "track.lib"
+#USE "convert.lib"
+
+
+PROC monitor ( CHAN OF ANY con.to.tad, tad.to.con )
+
+  --{  constants
+  VAL port IS 0 :
+  VAL baud.rate  IS 9600:
+
+  --{  channels
+  CHAN OF BYTE keyboard,screen :
+  CHAN OF BUS.PROTO from.bus :
+  --}
+
+  PROC write.string(CHAN OF BYTE s, VAL []BYTE message)
+    SEQ i=0 FOR SIZE message
+      s ! message[i]
+  :
+
+  PROC Get.messages( CHAN OF BUS.PROTO from.bus, 
+		  CHAN OF ANY con.to.tad, tad.to.con,
+		  CHAN OF BYTE screen )
+
+    [100]BYTE message: 
+    [100]BYTE tad.message: 
+    INT length:
+    [5]BYTE string:
+    INT id, size:
+
+    SEQ
+      WHILE TRUE
+        ALT
+	  from.bus ? id; size :: [message FROM 0 FOR size]
+            SEQ
+              write.string(screen, "P>" )
+              INTTOSTRING(length, string, id )             
+              write.string(screen, [string FROM 0 FOR length] )
+	      write.string(screen, " " )
+              write.string(screen, [message FROM 0 FOR size] )
+              write.string(screen, "*c*n" )
+
+          tad.to.con ? size :: [tad.message FROM 0 FOR size]
+	    SEQ
+              write.string(screen, "P>-1 " )
+              write.string(screen, 
+                    [ tad.message FROM 0 FOR size] )
+              write.string(screen, "*c*n" )
+ 
+  :
+
+  PAR
+    Terminal.Driver ( screen, keyboard, port, baud.rate )
+    Backplane.Bus.Comms ( from.bus )
+    Get.messages( from.bus, con.to.tad, tad.to.con, screen )
+:
